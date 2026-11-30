@@ -257,7 +257,6 @@ private fun TxnListTab(
 }
 
 @Composable
-@Composable
 private fun IncomeByAccount(txns: List<Txn>, accounts: List<com.expensetracker.sms.Account>, onAccountFilter: (String?) -> Unit) {
     val credits = txns.filter { !it.isDebit && !it.ignored && it.category != Categories.SELF }
     if (credits.isEmpty()) return
@@ -292,6 +291,7 @@ private fun IncomeByAccount(txns: List<Txn>, accounts: List<com.expensetracker.s
     }
 }
 
+@Composable
 private fun chipColors() = FilterChipDefaults.filterChipColors(
     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     selectedContainerColor = MaterialTheme.colorScheme.primary,

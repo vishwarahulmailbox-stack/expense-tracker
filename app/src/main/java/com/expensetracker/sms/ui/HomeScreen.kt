@@ -186,7 +186,7 @@ private fun HeroCard(s: UiState, onOpenBudgets: () -> Unit) {
                     color = white, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f),
                 )
                 if (daysLeft > 0 && s.spent < limit) {
-                    Text("${fmt(Math.floor((limit - s.spent) / daysLeft))}/day · $daysLeft days left", color = dim, style = MaterialTheme.typography.labelMedium)
+                    Text("${fmt(Math.floor((limit - s.spent) / daysLeft))}/day · $daysLeft day${if (daysLeft == 1) "" else "s"} left", color = dim, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

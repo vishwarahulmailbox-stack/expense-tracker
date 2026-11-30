@@ -9,12 +9,12 @@ val buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
     namespace = "com.expensetracker.sms"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.expensetracker.sms"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
     }
@@ -26,6 +26,16 @@ android {
             keyAlias = "expense"
             keyPassword = "expense123"
         }
+        // Play Store upload key: never committed. CI decodes it from GitHub secrets
+        // (UPLOAD_KEYSTORE_BASE64 + passwords) only when building the Play bundle.
+        System.getenv("UPLOAD_KEYSTORE_PATH")?.let { path ->
+            create("upload") {
+                storeFile = file(path)
+                storePassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -33,7 +43,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("app")
+            // Sideload APK keeps the old key (so installed copies update); the Play bundle uses the upload key.
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("app")
         }
         debug {
             signingConfig = signingConfigs.getByName("app")

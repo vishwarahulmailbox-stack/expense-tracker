@@ -21,7 +21,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "8.11.1"
 
       - name: Build release APK
         run: gradle assembleRelease --stacktrace
@@ -31,10 +31,25 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk out/ExpenseTracker-v1.0.${{ github.run_number }}.apk
 
+      # Play Store bundle (.aab), signed with the private upload key from GitHub secrets.
+      # Skipped until the secrets are added (see the Play Store guide).
+      - name: Build Play Store bundle
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -z "$UPLOAD_KEYSTORE_BASE64" ]; then echo "No upload key secrets yet: skipping the .aab"; exit 0; fi
+          echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          UPLOAD_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks" gradle bundleRelease --stacktrace
+          cp app/build/outputs/bundle/release/app-release.aab out/ExpenseTracker-v1.0.${{ github.run_number }}-play.aab
+          rm -f "$RUNNER_TEMP/upload.jks"
+
       - uses: actions/upload-artifact@v4
         with:
           name: ExpenseTracker-APK
-          path: out/*.apk
+          path: out/*
 
       - name: Publish release (direct APK download link)
         uses: softprops/action-gh-release@v2
@@ -43,8 +58,9 @@ jobs:
           name: Expense Tracker v1.0.${{ github.run_number }}
           body: |
             Download the APK below on your phone and install it.
+            The .aab file (when present) is the Play Store upload bundle.
             Commit: ${{ github.sha }}
-          files: out/*.apk
+          files: out/*
           make_latest: true
 
   screenshots:
@@ -59,7 +75,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "8.11.1"
 
       - name: Render screenshots
         run: gradle recordRoborazziDebug --stacktrace

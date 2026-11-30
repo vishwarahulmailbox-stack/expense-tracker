@@ -57,7 +57,7 @@ import com.expensetracker.sms.BuildConfig
 
 @Composable
 fun SettingsScreen(
-    onRescan: () -> Unit,
+    onRescan: (days: Int) -> Unit,
     onExport: () -> Unit,
     onClearAll: () -> Unit,
     onPrivacy: () -> Unit,
@@ -73,6 +73,7 @@ fun SettingsScreen(
 ) {
     val ctx = LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
+    var pickScan by remember { mutableStateOf(false) }
     var editNames by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -115,7 +116,7 @@ fun SettingsScreen(
         }
         item {
             SettingsGroup("Data") {
-                SettingsRow(Icons.Rounded.Refresh, "Scan SMS again", "Look for missed transactions in the last 90 days", onClick = onRescan)
+                SettingsRow(Icons.Rounded.Refresh, "Scan SMS again", "Look for missed transactions: last 3 months up to everything", onClick = { pickScan = true })
                 Divider()
                 SettingsRow(Icons.Rounded.MarkEmailUnread, "Skipped messages", "Money SMS that weren't counted, and why", onClick = onOpenSkipped)
                 Divider()
@@ -173,6 +174,31 @@ fun SettingsScreen(
             },
             confirmButton = { TextButton(onClick = { editNames = false; onSaveNames(text) }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { editNames = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (pickScan) {
+        AlertDialog(
+            onDismissRequest = { pickScan = false },
+            icon = { Icon(Icons.Rounded.Refresh, null) },
+            title = { Text("Scan how far back?") },
+            text = {
+                Column {
+                    Text(
+                        "Already saved transactions aren't added twice. Longer periods take a bit more time.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    listOf("Last 3 months" to 92, "Last 6 months" to 183, "Last 12 months" to 366, "Everything on this phone" to 3650).forEach { (label, d) ->
+                        TextButton(onClick = { pickScan = false; onRescan(d) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(label, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pickScan = false }) { Text("Cancel") } },
         )
     }
 

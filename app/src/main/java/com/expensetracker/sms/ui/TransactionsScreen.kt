@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -83,7 +84,7 @@ fun TransactionsScreen(
             when (t) {
                 1 -> CategoriesTab(s, txns, onCategory, onSetBudget, onCategorise, othersCount)
                 2 -> MerchantsTab(txns, onMerchant)
-                else -> TxnListTab(s.copy(txns = txns), onTxn)
+                else -> TxnListTab(s.copy(txns = txns), onTxn, monthTxns = s.txns, onAccountFilter = onAccountFilter)
             }
         }
     }
@@ -121,7 +122,12 @@ private fun ExportMenu(onExport: (ExportKind) -> Unit) {
 }
 
 @Composable
-private fun TxnListTab(s: UiState, onTxn: (Txn) -> Unit) {
+private fun TxnListTab(
+    s: UiState,
+    onTxn: (Txn) -> Unit,
+    monthTxns: List<Txn> = s.txns,
+    onAccountFilter: (String?) -> Unit = {},
+) {
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableIntStateOf(0) } // 0 all, 1 expenses, 2 income
     var category by rememberSaveable { mutableStateOf<String?>(null) }
@@ -219,6 +225,10 @@ private fun TxnListTab(s: UiState, onTxn: (Txn) -> Unit) {
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            // Income: show which account each rupee came into, tap one to filter.
+            if (type == 2 && s.accountFilter == null && category == null && query.isBlank()) {
+                item(key = "income-by-account") { IncomeByAccount(monthTxns, s.accounts, onAccountFilter) }
+            }
             list.groupBy { dayLabel(it.timestamp) }.forEach { (day, items) ->
                 item(key = "h-$day") {
                     val daySpent = items.filter { it.isDebit && !it.ignored }.sumOf { it.amount }
@@ -247,6 +257,41 @@ private fun TxnListTab(s: UiState, onTxn: (Txn) -> Unit) {
 }
 
 @Composable
+@Composable
+private fun IncomeByAccount(txns: List<Txn>, accounts: List<com.expensetracker.sms.Account>, onAccountFilter: (String?) -> Unit) {
+    val credits = txns.filter { !it.isDebit && !it.ignored && it.category != Categories.SELF }
+    if (credits.isEmpty()) return
+    val byAcct = credits.groupBy { it.accountKey }.mapValues { e -> e.value.sumOf { it.amount } to e.value.size }
+        .entries.sortedByDescending { it.value.first }
+    val total = credits.sumOf { it.amount }.coerceAtLeast(1.0)
+    Column(Modifier.padding(bottom = 6.dp)) {
+        Text("Income by account", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 4.dp))
+        AppCard(padding = PaddingValues(vertical = 4.dp)) {
+            byAcct.forEachIndexed { i, (key, v) ->
+                val acct = accounts.firstOrNull { it.key == key }
+                val label = acct?.let(::accountLabel) ?: key?.replace("|", " ••") ?: "Account not in SMS"
+                Row(
+                    Modifier.fillMaxWidth()
+                        .then(if (key != null) Modifier.clickable { onAccountFilter(key) } else Modifier)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
+                        Text(
+                            "${v.second} credit${if (v.second == 1) "" else "s"} · ${Math.round(v.first / total * 100)}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text("+" + incomeAmount(v.first), style = MaterialTheme.typography.bodyMedium, color = AppColors.income)
+                }
+                if (i < byAcct.lastIndex) RowDivider()
+            }
+        }
+    }
+}
+
 private fun chipColors() = FilterChipDefaults.filterChipColors(
     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     selectedContainerColor = MaterialTheme.colorScheme.primary,

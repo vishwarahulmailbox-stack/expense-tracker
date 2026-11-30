@@ -112,12 +112,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 DataBus.bump()
             }
         }
+        // v9: payment-app SMS (PhonePe, GPay…) now take the bank of their account, so income and spends
+        // show under the right account in filters.
+        if (!prefs.getBoolean("bank_fill_v1", false)) {
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) { runCatching { db.fillMissingBanks() } }
+                prefs.edit().putBoolean("bank_fill_v1", true).apply()
+                DataBus.bump()
+            }
+        }
         // v4 upgrade: re-read the inbox with the new filters (recovers mandate debits etc.),
         // fill the skipped list and remove payment-app duplicates.
         if (prefs.getBoolean("imported", false) && !prefs.getBoolean("rescan_v4", false)) {
             viewModelScope.launch {
                 withContext(Dispatchers.IO) {
-                    SmsImporter.importInbox(app, 180)
+                    SmsImporter.importInbox(app, 365)
                     Dedupe.scanAll(app)
                 }
                 prefs.edit().putBoolean("rescan_v4", true).apply()
@@ -179,12 +188,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!prefs.getBoolean("imported", false)) importSms(firstTime = true)
     }
 
-    fun importSms(firstTime: Boolean) {
+    /** First run reads the last 12 months; "Scan SMS again" lets you pick how far back. */
+    fun importSms(firstTime: Boolean, days: Int = 365) {
         if (state.busy) return
-        state = state.copy(busy = true)
+        state = state.copy(busy = true, message = if (days > 120) "Reading your SMS… this can take a minute" else null)
         viewModelScope.launch {
             val n = withContext(Dispatchers.IO) {
-                SmsImporter.importInbox(getApplication(), days = if (firstTime) 180 else 90)
+                runCatching { SmsImporter.importInbox(getApplication(), days = days) }.getOrDefault(0)
             }
             prefs.edit().putBoolean("imported", true).apply()
             state = state.copy(
@@ -199,9 +209,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         state = state.copy(message = null)
     }
 
+    /** Background work; an error shows as a message instead of closing the app. */
     private fun io(block: () -> Unit) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { block() }
+            val err = withContext(Dispatchers.IO) { runCatching { block() }.exceptionOrNull() }
+            if (err != null) state = state.copy(message = err.message ?: "Something went wrong, please try again")
             DataBus.bump()
         }
     }

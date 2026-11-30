@@ -410,7 +410,7 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     LaunchedEffect(Unit) { vm.loadSkipped() }
                     SkippedScreen(vm.skipped, onAdd = vm::addSkippedAsTxn, onDismiss = vm::dismissSkipped, onClearAll = vm::clearSkipped)
                 } else SettingsScreen(
-                    onRescan = { vm.importSms(firstTime = false) },
+                    onRescan = { days -> vm.importSms(firstTime = false, days = days) },
                     onExport = { exporting = true },
                     onClearAll = vm::clearAll,
                     onPrivacy = onPrivacy,

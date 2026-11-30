@@ -27,6 +27,13 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SouthWest
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,10 +49,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -108,7 +112,7 @@ fun HomeScreen(
         if (reviewCount > 0) item { AiReviewCard(reviewCount, onReview) }
         item { UpcomingBillsCard(s.bills, onOpenBills, onPayBill) }
         if (s.byCategory.isNotEmpty() || s.incomeByCategory.isNotEmpty()) item { BreakdownCard(s) }
-        if (s.spent > 0) item { DailySpendCard(s) }
+        if (s.spent > 0) item { DailySpendCard(s, onTxn) }
         item {
             Column {
                 SectionHeader("Recent", if (s.txns.isNotEmpty()) "See all" else null, onSeeAll)
@@ -328,29 +332,65 @@ private fun LegendRow(color: Color, label: String, amount: Double, share: Double
 }
 
 @Composable
-private fun DailySpendCard(s: UiState) {
+private fun DailySpendCard(s: UiState, onTxn: (Txn) -> Unit = {}) {
     val days = s.month.lengthOfMonth()
     val daily = DoubleArray(days)
-    s.active.filter { it.isDebit }.forEach { daily[toLocalDate(it.timestamp).dayOfMonth - 1] += it.amount }
+    val spends = s.active.filter { it.isDebit }
+    spends.forEach { daily[toLocalDate(it.timestamp).dayOfMonth - 1] += it.amount }
     val today = LocalDate.now()
-    val highlight = if (YearMonth.from(today) == s.month) today.dayOfMonth - 1 else -1
+    val isCurrent = YearMonth.from(today) == s.month
     val maxDay = daily.indices.maxByOrNull { daily[it] } ?: 0
+    // Tap a bar to see that day. Starts on today (or the busiest day of a past month).
+    var sel by remember(s.month) { mutableStateOf(if (isCurrent) today.dayOfMonth - 1 else maxDay) }
+    val dayCount = if (isCurrent) today.dayOfMonth else days
+    val avg = daily.take(dayCount).sum() / dayCount.coerceAtLeast(1)
+    val selDate = s.month.atDay(sel + 1)
+    val dayTxns = spends.filter { toLocalDate(it.timestamp) == selDate }.sortedByDescending { it.amount }
 
     AppCard(padding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Daily spending", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Text(
-                "Peak ${s.month.atDay(maxDay + 1).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))} · ${fmt(daily[maxDay])}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column(Modifier.weight(1f)) {
+                Text("Daily spending", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Avg ${fmt(Math.round(avg).toDouble())}/day · peak ${s.month.atDay(maxDay + 1).format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH))}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    if (isCurrent && sel == today.dayOfMonth - 1) "Today" else selDate.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(fmt(daily[sel]), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
         }
         Spacer(Modifier.height(10.dp))
-        DailyBars(daily, highlight, Modifier.fillMaxWidth().height(64.dp))
+        DailyBars(
+            daily, sel,
+            Modifier.fillMaxWidth().height(72.dp).pointerInput(days) {
+                detectTapGestures { o -> sel = (o.x / size.width * days).toInt().coerceIn(0, days - 1) }
+            }.semantics { contentDescription = "Daily spending chart. Tap a day to see its payments." },
+        )
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf(1, 8, 15, 22, days).forEach {
                 Text("$it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (dayTxns.isEmpty()) {
+            Text("No spending on this day", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            dayTxns.take(4).forEach { t -> TxnRow(t) { onTxn(t) } }
+            if (dayTxns.size > 4) {
+                Text(
+                    "+${dayTxns.size - 4} more on this day in Transactions",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp, top = 2.dp),
+                )
             }
         }
     }

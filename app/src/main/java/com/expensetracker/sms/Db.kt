@@ -171,12 +171,23 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
         }
 
     /** Insert a new bill (returns -1 if that series already has a bill on that date) or update by id. */
-    fun saveBill(b: Bill): Long =
-        if (b.id == 0L) writableDatabase.insertWithOnConflict("bills", null, b.toCv(), SQLiteDatabase.CONFLICT_IGNORE)
-        else {
-            writableDatabase.update("bills", b.toCv(), "id=?", arrayOf(b.id.toString()))
-            b.id
+    fun saveBill(b: Bill): Long {
+        val w = writableDatabase
+        if (b.id == 0L) return w.insertWithOnConflict("bills", null, b.toCv(), SQLiteDatabase.CONFLICT_IGNORE)
+        // A bill series can have only one bill per date. Moving a bill onto a date that already has one
+        // (usually the auto-created next month's bill) used to crash: drop that unpaid copy instead.
+        w.rawQuery(
+            "SELECT id, paid FROM bills WHERE series=? AND due=? AND id<>?",
+            arrayOf(b.series, b.dueDate.toEpochDay().toString(), b.id.toString()),
+        ).use { c ->
+            if (c.moveToFirst()) {
+                if (c.getInt(1) == 0) w.delete("bills", "id=?", arrayOf(c.getLong(0).toString()))
+                else throw IllegalStateException("${b.name} is already paid for that date. Pick another date.")
+            }
         }
+        w.update("bills", b.toCv(), "id=?", arrayOf(b.id.toString()))
+        return b.id
+    }
 
     /** A payment-app copy was merged into the bank's transaction: keep bills pointing at the survivor. */
     fun repointBillTxn(oldId: Long, newId: Long) {
@@ -394,6 +405,25 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
 
     fun setAccountHidden(key: String, hidden: Boolean) =
         upsertAccount(key, ContentValues().apply { put("hidden", if (hidden) 1 else 0) })
+
+    /** The bank most SMS for this account number came from (payment-app SMS don't say). */
+    fun bankForAccount(account: String): String? =
+        readableDatabase.rawQuery(
+            "SELECT bank, COUNT(*) n FROM txns WHERE account=? AND bank IS NOT NULL GROUP BY bank ORDER BY n DESC LIMIT 1",
+            arrayOf(account),
+        ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+
+    /** Give bank-less transactions (e.g. a PhonePe "received in a/c XX1234" SMS) the bank of that account. */
+    fun fillMissingBanks(): Int {
+        val accts = readableDatabase.rawQuery("SELECT DISTINCT account FROM txns WHERE bank IS NULL AND account IS NOT NULL", null)
+            .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        var n = 0
+        accts.forEach { a ->
+            val bank = bankForAccount(a) ?: return@forEach
+            n += writableDatabase.update("txns", ContentValues().apply { put("bank", bank) }, "account=? AND bank IS NULL", arrayOf(a))
+        }
+        return n
+    }
 
     private data class AcctPrefs(val type: AcctType?, val hidden: Boolean)
 

@@ -79,7 +79,9 @@ object SmsImporter {
             category = category,
             timestamp = ts,
             body = body,
-            bank = if (p.fromApp) null else p.bank,
+            // Payment-app SMS don't name the bank: borrow it from earlier SMS for the same account,
+            // so this payment / income lands under the right account.
+            bank = if (p.fromApp) p.account?.let { db.bankForAccount(it) } else p.bank,
             acctType = if (p.fromApp) null else p.acctType,
             balance = if (p.fromApp) null else p.balance,
             source = if (p.fromApp) "app" else "bank",
@@ -166,6 +168,7 @@ object SmsImporter {
         // Second pass: accounts seen later in the scan can reveal earlier self transfers.
         SelfTransfer.scanAll(ctx)
         Dedupe.scanAll(ctx)
+        Db.get(ctx).fillMissingBanks()
         Db.get(ctx).pruneSkipped(maxOf(400, days))
         return count
     }

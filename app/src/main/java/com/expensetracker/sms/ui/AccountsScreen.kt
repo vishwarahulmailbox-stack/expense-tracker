@@ -108,7 +108,9 @@ fun AccountsScreen(
 
     val shown = s.accounts.filter { !it.hidden }
     val hidden = s.accounts.filter { it.hidden }
-    val banks = shown.filter { it.type == AcctType.BANK }
+    // A bank account whose SMS never mention a balance gets a slim row, not a big card.
+    val banks = shown.filter { it.type == AcctType.BANK && it.balance != null }
+    val noBalance = shown.filter { it.type == AcctType.BANK && it.balance == null }
     val cards = shown.filter { it.type == AcctType.CREDIT_CARD }
     val loans = shown.filter { it.type == AcctType.LOAN }
     val others = shown.filter { it.type == AcctType.DEBIT_CARD || it.type == AcctType.WALLET }
@@ -124,6 +126,10 @@ fun AccountsScreen(
                 item(key = "h-$title") { SectionHeader("$title · ${list.size}") }
                 items(list, key = { it.key }) { a -> BankCard(a, Modifier.clip(RoundedCornerShape(20.dp)).clickable { onSelect(a.key) }) }
             }
+        }
+        if (noBalance.isNotEmpty()) {
+            item(key = "h-nobal") { SectionHeader("Other accounts · ${noBalance.size}") }
+            item(key = "nobal") { AccountList(noBalance, onSelect) }
         }
         // Loans aren't money you hold, so they get a slim list instead of a bank card.
         if (loans.isNotEmpty()) {

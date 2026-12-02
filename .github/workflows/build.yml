@@ -77,8 +77,15 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
+      # Robolectric downloads Android jars from Maven; keep them between runs and retry once,
+      # because that download sometimes fails on CI runners.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-android-all-v1
+
       - name: Render screenshots
-        run: gradle recordRoborazziDebug --stacktrace
+        run: gradle recordRoborazziDebug --stacktrace || (sleep 20 && gradle recordRoborazziDebug --stacktrace)
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -88,6 +88,7 @@ fun HomeScreen(
     onCategories: () -> Unit = {},
     onSearch: () -> Unit = {},
     onRecap: (YearMonth) -> Unit = {},
+    onCategory: (String) -> Unit = {},
     today: LocalDate = LocalDate.now(),
 ) {
     val lastMonth = YearMonth.from(today).minusMonths(1)
@@ -111,7 +112,7 @@ fun HomeScreen(
         if (lastMonthSpent > 0) item { RecapPromptCard(lastMonth, lastMonthSpent) { onRecap(lastMonth) } }
         if (reviewCount > 0) item { AiReviewCard(reviewCount, onReview) }
         item { UpcomingBillsCard(s.bills, onOpenBills, onPayBill) }
-        if (s.byCategory.isNotEmpty() || s.incomeByCategory.isNotEmpty()) item { BreakdownCard(s) }
+        if (s.byCategory.isNotEmpty() || s.incomeByCategory.isNotEmpty()) item { BreakdownCard(s, onCategories, onCategory) }
         if (s.spent > 0) item { DailySpendCard(s, onTxn) }
         item {
             Column {
@@ -227,7 +228,7 @@ private fun HeroStat(label: String, value: String, modifier: Modifier) {
 private fun VLine() = Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.2f)))
 
 @Composable
-private fun BreakdownCard(s: UiState) {
+private fun BreakdownCard(s: UiState, onOpenAll: () -> Unit = {}, onCategory: (String) -> Unit = {}) {
     var income by rememberSaveable { mutableStateOf(false) }
     val data = if (income) s.incomeByCategory else s.byCategory
     val total = data.values.sum()
@@ -238,7 +239,8 @@ private fun BreakdownCard(s: UiState) {
     val slices = shown.map { Categories.color(it.key) to it.value } + if (rest > 0) listOf(otherColor to rest) else emptyList()
     val selfCount = s.selfTransfers.size
 
-    AppCard(padding = PaddingValues(14.dp)) {
+    // Tap the card to open the full Categories list; tap a category for its details.
+    AppCard(padding = PaddingValues(14.dp), onClick = onOpenAll) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Breakdown", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             SingleChoiceSegmentedButtonRow(Modifier.height(32.dp)) {
@@ -284,8 +286,14 @@ private fun BreakdownCard(s: UiState) {
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    shown.forEach { (cat, amt) -> LegendRow(Categories.color(cat), cat, amt, amt / total) }
-                    if (rest > 0) LegendRow(otherColor, "Other", rest, rest / total)
+                    shown.forEach { (cat, amt) ->
+                        LegendRow(Categories.color(cat), cat, amt, amt / total, Modifier.clip(RoundedCornerShape(6.dp)).clickable { onCategory(cat) })
+                    }
+                    // Smaller categories are grouped here. Named "+N more" so it can't be mistaken for the "Others" category.
+                    if (rest > 0) {
+                        val n = cats.size - shown.size
+                        LegendRow(otherColor, "+$n more categor${if (n == 1) "y" else "ies"}", rest, rest / total, Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onOpenAll))
+                    }
                 }
             }
         }
@@ -316,8 +324,8 @@ fun compact(v: Double): String = when {
 }
 
 @Composable
-private fun LegendRow(color: Color, label: String, amount: Double, share: Double) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun LegendRow(color: Color, label: String, amount: Double, share: Double, modifier: Modifier = Modifier) {
+    Row(modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(8.dp))
         Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

@@ -371,6 +371,7 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     onCategories = { txTab = 1; dest = Dest.Txns },
                     onSearch = { searchQuery = ""; vm.search(""); open(Sub.Search) },
                     onRecap = { open(Sub.Recap(it)) },
+                    onCategory = { open(Sub.CategoryDetail(it)) },
                 )
                 Dest.Txns -> TransactionsScreen(
                     s,

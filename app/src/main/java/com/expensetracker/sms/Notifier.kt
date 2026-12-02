@@ -18,6 +18,7 @@ object Notifier {
     private const val CH_TXN = "txns"
     private const val CH_BUDGET = "budget"
     private const val CH_BILLS = "bills"
+    private const val CH_DAILY = "daily"
     const val EXTRA_OPEN_BILLS = "open_bills"
     const val EXTRA_PAY_BILL = "pay_bill_id"
 
@@ -26,6 +27,7 @@ object Notifier {
         nm.createNotificationChannel(NotificationChannel(CH_TXN, "New transactions", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CH_BUDGET, "Budget alerts", NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CH_BILLS, "Bill reminders", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH_DAILY, "Daily spending summary", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
     @SuppressLint("MissingPermission")
@@ -48,6 +50,8 @@ object Notifier {
             .build()
         NotificationManagerCompat.from(ctx).notify(id, n)
     }
+
+    fun dailySummary(ctx: Context, title: String, text: String) = show(ctx, CH_DAILY, 7001, title, text)
 
     fun newTxn(ctx: Context, t: Txn) {
         val hideIncome = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE).getBoolean("hide_income", true)

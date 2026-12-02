@@ -33,6 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -302,7 +304,9 @@ fun AiReviewContent(
 @Composable
 fun AiPrivacyCard(corrections: Int, onReset: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
-    AppCard(padding = PaddingValues(16.dp)) {
+    var open by remember { mutableStateOf(false) }
+    // Collapsed by default: one line; tap to read how the AI works.
+    AppCard(padding = PaddingValues(16.dp), onClick = { open = !open }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(AiPurple.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.AutoAwesome, null, tint = AiPurple)
@@ -316,7 +320,14 @@ fun AiPrivacyCard(corrections: Int, onReset: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Icon(
+                if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                if (open) "Hide details" else "Show details",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+        androidx.compose.animation.AnimatedVisibility(visible = open) {
+        Column {
         Spacer(Modifier.height(10.dp))
         listOf(
             "Sorts transactions using a small model inside the app",
@@ -333,6 +344,8 @@ fun AiPrivacyCard(corrections: Int, onReset: () -> Unit) {
             TextButton(onClick = { if (confirm) { onReset(); confirm = false } else confirm = true }, contentPadding = PaddingValues(0.dp)) {
                 Text(if (confirm) "Tap again to reset AI learning" else "Reset AI learning", color = MaterialTheme.colorScheme.error)
             }
+        }
+        }
         }
     }
 }

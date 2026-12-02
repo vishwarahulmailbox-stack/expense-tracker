@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.expensetracker.sms.ui
 
 import android.content.Intent
@@ -32,6 +34,16 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
@@ -70,7 +82,11 @@ fun SettingsScreen(
     onResetAi: () -> Unit = {},
     hideIncome: Boolean = true,
     onHideIncome: (Boolean) -> Unit = {},
+    dailyOn: Boolean = true,
+    dailyMinutes: Int = 21 * 60,
+    onDailySummary: (Boolean, Int) -> Unit = { _, _ -> },
 ) {
+    var pickTime by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
     var pickScan by remember { mutableStateOf(false) }
@@ -130,6 +146,26 @@ fun SettingsScreen(
         }
         item {
             SettingsGroup("Notifications") {
+                // Daily summary: on/off switch + the time it arrives.
+                Row(
+                    Modifier.fillMaxWidth().clickable { onDailySummary(!dailyOn, dailyMinutes) }.padding(horizontal = 16.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Schedule, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Daily spending summary", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            if (dailyOn) "Every day at ${timeLabel(dailyMinutes)}: what you spent today" else "Off",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = dailyOn, onCheckedChange = { onDailySummary(it, dailyMinutes) })
+                }
+                if (dailyOn) {
+                    SettingsRow(Icons.Rounded.AccessTime, "Summary time", timeLabel(dailyMinutes)) { pickTime = true }
+                }
                 SettingsRow(Icons.Rounded.Notifications, "Notification settings", "New transactions and budget alerts") {
                     ctx.startActivity(
                         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -174,6 +210,19 @@ fun SettingsScreen(
             },
             confirmButton = { TextButton(onClick = { editNames = false; onSaveNames(text) }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { editNames = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (pickTime) {
+        val state = rememberTimePickerState(initialHour = dailyMinutes / 60, initialMinute = dailyMinutes % 60, is24Hour = false)
+        AlertDialog(
+            onDismissRequest = { pickTime = false },
+            title = { Text("Daily summary time") },
+            text = { TimePicker(state = state) },
+            confirmButton = {
+                TextButton(onClick = { pickTime = false; onDailySummary(true, state.hour * 60 + state.minute) }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { pickTime = false }) { Text("Cancel") } },
         )
     }
 
@@ -259,18 +308,37 @@ private fun SettingsRow(
     }
 }
 
+fun timeLabel(minutes: Int): String =
+    java.time.LocalTime.of(minutes / 60, minutes % 60).format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH))
+
+/** Full-screen, readable privacy policy: headings, normal-size text, scrolls. */
 @Composable
 fun PrivacyDialog(onDismiss: () -> Unit) {
-    AlertDialog(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Privacy policy") },
-        text = {
-            Text(
-                PRIVACY_POLICY,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            )
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-    )
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close") }
+                    Text("Privacy policy", style = MaterialTheme.typography.titleLarge)
+                }
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    PRIVACY_POLICY.trim().split("\n\n").forEachIndexed { i, para ->
+                        val lines = para.split("\n")
+                        when {
+                            i == 0 -> Text(para, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            lines.size > 1 && lines[0].length < 40 -> {
+                                Text(lines[0], style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+                                Text(lines.drop(1).joinToString(" "), style = MaterialTheme.typography.bodyMedium)
+                            }
+                            else -> Text(para, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+        }
+    }
 }

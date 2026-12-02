@@ -74,6 +74,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         get() = myNames.split(',').firstOrNull()?.trim()?.split(' ')?.firstOrNull()
             ?.takeIf { it.length >= 2 }?.lowercase()?.replaceFirstChar { it.uppercase() }
 
+    var dailyOn by mutableStateOf(DailySummary.isOn(app))
+        private set
+    var dailyMinutes by mutableStateOf(DailySummary.minutes(app))
+        private set
+    fun setDailySummary(on: Boolean, minutes: Int) {
+        dailyOn = on; dailyMinutes = minutes
+        DailySummary.set(getApplication(), on, minutes)
+    }
+
     var hideIncome by mutableStateOf(prefs.getBoolean("hide_income", true))
         private set
     var incomeUnlocked by mutableStateOf(false)

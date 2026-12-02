@@ -424,6 +424,9 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     onResetAi = vm::resetAi,
                     hideIncome = vm.hideIncome,
                     onHideIncome = { on -> if (on) vm.setHideIncomePref(true) else reveal { vm.setHideIncomePref(false) } },
+                    dailyOn = vm.dailyOn,
+                    dailyMinutes = vm.dailyMinutes,
+                    onDailySummary = vm::setDailySummary,
                 )
             }
           }

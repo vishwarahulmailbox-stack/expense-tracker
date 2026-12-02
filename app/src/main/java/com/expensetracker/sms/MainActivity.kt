@@ -19,6 +19,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         BillReminders.schedule(this)
+        DailySummary.schedule(this)
         handle(intent)
         setContent {
             AppTheme { App(launch = launch.value, onLaunchHandled = { launch.value = null }) }

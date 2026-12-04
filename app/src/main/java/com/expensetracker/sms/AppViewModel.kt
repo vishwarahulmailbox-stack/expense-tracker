@@ -121,6 +121,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 DataBus.bump()
             }
         }
+        // v10: category rules also match other spellings of the same payee ("Vikas" / "Vikas Yadav").
+        if (!prefs.getBoolean("rule_variants_v1", false)) {
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) { runCatching { db.reapplyRules() } }
+                prefs.edit().putBoolean("rule_variants_v1", true).apply()
+                DataBus.bump()
+            }
+        }
         // v9: payment-app SMS (PhonePe, GPay…) now take the bank of their account, so income and spends
         // show under the right account in filters.
         if (!prefs.getBoolean("bank_fill_v1", false)) {

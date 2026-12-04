@@ -34,4 +34,20 @@ class DbBillsTest {
         val err = runCatching { db.saveBill(db.bill(a)!!.copy(dueDate = d1.plusMonths(1))) }.exceptionOrNull()
         assertTrue(err is IllegalStateException)
     }
+
+    @Test fun ruleCoversOtherSpellingsOfThePayee() {
+        val d = db
+        fun add(m: String, sms: String) = d.insert(Txn(smsKey = sms, amount = 20.0, isDebit = true, merchant = m, account = "1", category = "Transfers", timestamp = 1L, body = ""))
+        add("Vikas Yadav", "k1"); add("Vikas", "k2"); add("Vikas Sharma", "k3")
+        d.setRule("Vikas", "Junk Food")
+        val byName = d.allTxns().associate { it.merchant to it.category }
+        assertEquals("Junk Food", byName["Vikas"])
+        assertEquals("Junk Food", byName["Vikas Yadav"])
+        assertEquals("Junk Food", d.ruleFor("VIKAS YADAV"))
+        // A different Vikas also starts with "Vikas" — banks often send only the first name, so it follows too,
+        // until a fuller rule exists for him.
+        d.setRule("Vikas Sharma", "Rent")
+        assertEquals("Rent", d.ruleFor("Vikas Sharma"))
+        assertEquals("Junk Food", d.ruleFor("Vikas Yadav"))
+    }
 }

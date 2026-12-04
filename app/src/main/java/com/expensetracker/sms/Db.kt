@@ -572,15 +572,51 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
         }
     }
 
-    fun ruleFor(merchant: String): String? =
-        readableDatabase.rawQuery("SELECT category FROM rules WHERE merchant=?", arrayOf(merchant.lowercase()))
-            .use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    private fun allRules(): Map<String, String> =
+        readableDatabase.rawQuery("SELECT merchant, category FROM rules", null).use { c ->
+            buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) }
+        }
 
-    /** Remember merchant -> category and apply it to all past transactions of that merchant. */
+    /**
+     * The saved category for a merchant. Matches name variants too ("Vikas" ↔ "Vikas Yadav",
+     * "LALIT KU" ↔ "Lalit Kumar"), because each bank writes the payee its own way.
+     */
+    fun ruleFor(merchant: String): String? = MerchantMatch.best(merchant, allRules())?.second
+
+    /**
+     * Remember merchant -> category and apply it to past transactions of that payee, including
+     * other spellings of the name. A payment you set by hand to something else is left alone,
+     * unless it is exactly the same name.
+     */
     fun setRule(merchant: String, category: String) {
-        val cv = ContentValues().apply { put("merchant", merchant.lowercase()); put("category", category) }
+        val key = merchant.lowercase()
+        val cv = ContentValues().apply { put("merchant", key); put("category", category) }
         writableDatabase.insertWithOnConflict("rules", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        applyRule(key, category, allRules())
+    }
+
+    private fun applyRule(ruleKey: String, category: String, rules: Map<String, String>) {
+        val first = MerchantMatch.tokens(ruleKey).firstOrNull()?.take(4) ?: return
         val up = ContentValues().apply { put("category", category) }
-        writableDatabase.update("txns", up, "LOWER(merchant)=?", arrayOf(merchant.lowercase()))
+        val exactKey = MerchantMatch.key(ruleKey)
+        readableDatabase.rawQuery(
+            "SELECT id, merchant, category, ai_reviewed FROM txns WHERE LOWER(merchant) LIKE ?",
+            arrayOf("%$first%"),
+        ).use { c ->
+            buildList { while (c.moveToNext()) add(listOf(c.getLong(0), c.getString(1), c.getString(2), c.getInt(3))) }
+        }.forEach { (id, m, cat, reviewed) ->
+            m as String
+            if (cat == category) return@forEach
+            val exact = MerchantMatch.key(m) == exactKey
+            if (!exact && (reviewed as Int) == 1) return@forEach       // you chose this one yourself
+            if (MerchantMatch.best(m, rules)?.first != ruleKey) return@forEach // a closer rule owns it
+            writableDatabase.update("txns", up, "id=?", arrayOf(id.toString()))
+        }
+    }
+
+    /** Re-apply every saved rule to name variants (one-time after the matching got smarter). */
+    fun reapplyRules() {
+        val rules = allRules()
+        rules.forEach { (k, v) -> applyRule(k, v, rules) }
     }
 }

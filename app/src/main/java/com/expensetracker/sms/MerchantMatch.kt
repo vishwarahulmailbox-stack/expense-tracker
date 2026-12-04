@@ -18,7 +18,7 @@ object MerchantMatch {
 
     /**
      * Same payee? Equal after cleaning, or the shorter name is the start of the longer one:
-     * all its words equal, except the last which may be cut short ("ku" → "kumar").
+     * all its words equal, except the last which may be cut short ("ku" → "kumar", "v" → "vishwakarma").
      * Needs at least 4 letters so very short names don't catch everything.
      */
     fun matches(a: String, b: String): Boolean {
@@ -31,7 +31,9 @@ object MerchantMatch {
         for (i in s.indices) {
             val last = i == s.lastIndex
             if (last) {
-                if (s[i].length < 2 || !l[i].startsWith(s[i])) return false
+                // an initial is fine after a full name ("Rahul Ravindra V"), a lone letter is not
+                val min = if (s.size >= 2) 1 else 2
+                if (s[i].length < min || !l[i].startsWith(s[i])) return false
             } else if (s[i] != l[i]) return false
         }
         return true

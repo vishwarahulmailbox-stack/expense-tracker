@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Expense Tracker</string>
+    <string name="widget_month">Spent this month</string>
+    <string name="widget_desc">This month\'s spending and budget</string>
 </resources>

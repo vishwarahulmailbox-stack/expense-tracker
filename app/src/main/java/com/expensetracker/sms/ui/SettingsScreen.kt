@@ -97,6 +97,8 @@ fun SettingsScreen(
     onHideInRecents: (Boolean) -> Unit = {},
     appLock: Boolean = false,
     onAppLock: (Boolean) -> Unit = {},
+    sample: Boolean = false,
+    onRemoveSample: () -> Unit = {},
 ) {
     // Backup: password first, then where to save. Restore: pick the file, then its password.
     var backupPw by remember { mutableStateOf<String?>(null) }
@@ -168,6 +170,11 @@ fun SettingsScreen(
                     Icons.Rounded.DeleteForever, "Delete all data", "Remove all transactions, budgets and rules",
                     tint = MaterialTheme.colorScheme.error, onClick = { confirmClear = true },
                 )
+            }
+        }
+        if (sample) item {
+            SettingsGroup("Sample data") {
+                SettingsRow(Icons.Rounded.DeleteForever, "Remove sample data", "You're looking at made-up transactions. Remove them and read your SMS", onClick = onRemoveSample)
             }
         }
         item {

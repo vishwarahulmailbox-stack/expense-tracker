@@ -98,6 +98,7 @@ fun App(vm: AppViewModel = viewModel(), launch: LaunchRequest? = null, onLaunchH
     var granted by remember { mutableStateOf(hasSms(ctx)) }
     var denied by rememberSaveable { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
+    var sample by remember { mutableStateOf(com.expensetracker.sms.SampleData.isOn(ctx)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         granted = hasSms(ctx)
         denied = !granted
@@ -107,12 +108,13 @@ fun App(vm: AppViewModel = viewModel(), launch: LaunchRequest? = null, onLaunchH
         onPauseOrDispose { }
     }
 
-    if (!granted) {
+    if (!granted && !sample) {
         OnboardingScreen(
             permissionDenied = denied,
             onContinue = { launcher.launch(permissions()) },
             onOpenSettings = { openAppSettings(ctx) },
             onPrivacy = { showPrivacy = true },
+            onSample = { vm.loadSample { sample = true } },
         )
     } else {
         LaunchedEffect(Unit) { vm.importIfFirstRun() }
@@ -133,7 +135,11 @@ fun App(vm: AppViewModel = viewModel(), launch: LaunchRequest? = null, onLaunchH
         CompositionLocalProvider(
             LocalIncomeHidden provides vm.incomeLocked, LocalRevealIncome provides reveal, LocalFrequentCategories provides frequent,
         ) {
-            MainScaffold(vm, onPrivacy = { showPrivacy = true }, launch = launch, onLaunchHandled = onLaunchHandled)
+            MainScaffold(
+                vm, onPrivacy = { showPrivacy = true }, launch = launch, onLaunchHandled = onLaunchHandled,
+                sample = sample,
+                onRemoveSample = { vm.removeSample { sample = false; if (granted) vm.importIfFirstRun() } },
+            )
         }
         if (noLock) {
             AlertDialog(
@@ -177,7 +183,14 @@ private sealed interface BudgetEdit {
 }
 
 @Composable
-private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
+private fun MainScaffold(
+    vm: AppViewModel,
+    onPrivacy: () -> Unit,
+    launch: LaunchRequest?,
+    onLaunchHandled: () -> Unit,
+    sample: Boolean = false,
+    onRemoveSample: () -> Unit = {},
+) {
     val ctx = LocalContext.current
     var dest by rememberSaveable { mutableStateOf(Dest.Home) }
     var editing by remember { mutableStateOf<Txn?>(null) }
@@ -467,6 +480,8 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     onCashWallet = vm::setCashWallet,
                     hideInRecents = vm.hideInRecents,
                     onHideInRecents = { on -> vm.setHideInRecentsPref(on); ctx.findActivity()?.let { com.expensetracker.sms.MainActivity.applySecure(it) } },
+                    sample = sample,
+                    onRemoveSample = onRemoveSample,
                     appLock = vm.appLock,
                     onAppLock = { on ->
                         val act = ctx.findActivity()

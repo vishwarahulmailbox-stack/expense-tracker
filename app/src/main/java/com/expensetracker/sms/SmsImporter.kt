@@ -213,6 +213,7 @@ class SmsReceiver : BroadcastReceiver() {
                         SmsImporter.handle(app, addr, body, System.currentTimeMillis(), notify = true)
                     }
                 DataBus.bump()
+                SpendWidget.refresh(app)
             } catch (_: Exception) {
             } finally {
                 pending.finish()

@@ -644,7 +644,7 @@ fun BudgetEditorContent(
 /** Split a payment: the main entry keeps the remainder in [mainCategory]. */
 @Composable
 private fun SplitDialog(total: Double, mainCategory: String, options: List<String>, onDismiss: () -> Unit, onSplit: (List<Pair<String, Double>>) -> Unit) {
-    val parts = remember { androidx.compose.runtime.mutableStateListOf(options.firstOrNull { it != mainCategory } ?: mainCategory to "") }
+    val parts = remember { androidx.compose.runtime.mutableStateListOf<Pair<String, String>>((options.firstOrNull { it != mainCategory } ?: mainCategory) to "") }
     val amounts = parts.map { it.second.toDoubleOrNull() ?: 0.0 }
     val rest = total - amounts.sum()
     val ok = amounts.all { it > 0 } && rest >= 0.01

@@ -16,13 +16,16 @@ object DataBus {
     fun bump() = version.update { it + 1 }
 }
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db", null, 9) {
+class Db private constructor(ctx: Context, name: String = "expenses.db") : SQLiteOpenHelper(ctx, name, null, 9) {
 
     companion object {
         @Volatile private var inst: Db? = null
         fun get(ctx: Context): Db = inst ?: synchronized(this) {
             inst ?: Db(ctx.applicationContext).also { inst = it }
         }
+
+        /** A separate database file (tests: upgrading an old file). */
+        internal fun openFile(ctx: Context, name: String) = Db(ctx.applicationContext, name)
 
         fun monthRange(ym: YearMonth): Pair<Long, Long> {
             val z = ZoneId.systemDefault()

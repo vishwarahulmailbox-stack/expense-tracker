@@ -189,6 +189,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val m = state.month
         viewModelScope.launch {
             val data = withContext(Dispatchers.IO) {
+                SpendWidget.refresh(getApplication())
                 val all = db.allTxns()
                 val bills = db.bills()
                 val dismissed = prefs.getStringSet("recurring_dismissed", emptySet()).orEmpty()
@@ -241,7 +242,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun importIfFirstRun() {
-        if (!prefs.getBoolean("imported", false)) importSms(firstTime = true)
+        if (!prefs.getBoolean("imported", false) && !SampleData.isOn(getApplication())) importSms(firstTime = true)
+    }
+
+    fun loadSample(then: () -> Unit) {
+        viewModelScope.launch { withContext(Dispatchers.IO) { runCatching { SampleData.load(getApplication()) } }; then() }
+    }
+
+    fun removeSample(then: () -> Unit) {
+        viewModelScope.launch { withContext(Dispatchers.IO) { SampleData.remove(getApplication()) }; then() }
     }
 
     /** First run reads the last 12 months; "Scan SMS again" lets you pick how far back. */

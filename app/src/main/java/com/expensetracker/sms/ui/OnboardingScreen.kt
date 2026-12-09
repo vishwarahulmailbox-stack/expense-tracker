@@ -46,6 +46,7 @@ fun OnboardingScreen(
     onContinue: () -> Unit,
     onOpenSettings: () -> Unit,
     onPrivacy: () -> Unit,
+    onSample: () -> Unit = {},
 ) {
     Column(
         Modifier
@@ -116,6 +117,7 @@ fun OnboardingScreen(
 
         Spacer(Modifier.height(24.dp))
         Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Agree & continue") }
+        OutlinedButton(onClick = onSample, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp)) { Text("Try with sample data first") }
         TextButton(onClick = onPrivacy, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Privacy policy") }
     }
 }

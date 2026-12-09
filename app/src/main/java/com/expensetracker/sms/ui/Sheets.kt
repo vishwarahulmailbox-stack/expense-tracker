@@ -47,6 +47,9 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -93,13 +96,29 @@ private fun Sheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
 /** 4-column grid of category tiles. */
 @Composable
 fun CategoryGrid(selected: String?, options: List<String>, onAddNew: (() -> Unit)? = null, onPick: (String) -> Unit) {
-    val items = if (onAddNew != null) options + NEW_TILE else options
+    // Compact: your most-used categories first (plus the current one), the rest behind "All".
+    val freq = LocalFrequentCategories.current
+    var showAll by remember(options) { mutableStateOf(false) }
+    val top = remember(options, freq, selected) {
+        val f = freq.filter { it in options }
+        (listOfNotNull(selected?.takeIf { it in options }) + f + options).distinct().take(7)
+    }
+    val compact = !showAll && options.size > 8 && freq.isNotEmpty()
+    val items = when {
+        compact -> top + ALL_TILE
+        onAddNew != null -> (if (freq.isNotEmpty()) (top + options).distinct() else options) + NEW_TILE
+        else -> if (freq.isNotEmpty()) (top + options).distinct() else options
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { c ->
                     if (c == NEW_TILE) {
                         NewTile(Modifier.weight(1f)) { onAddNew?.invoke() }
+                        return@forEach
+                    }
+                    if (c == ALL_TILE) {
+                        NewTile(Modifier.weight(1f), label = "All (${options.size})", icon = Icons.Rounded.ExpandMore) { showAll = true }
                         return@forEach
                     }
                     val isSel = c == selected
@@ -138,9 +157,18 @@ fun CategoryGrid(selected: String?, options: List<String>, onAddNew: (() -> Unit
 }
 
 private const val NEW_TILE = "\u0000new"
+private const val ALL_TILE = "\u0000all"
+
+/** Categories you use most (last 90 days), most-used first. Provided by the app. */
+val LocalFrequentCategories = androidx.compose.runtime.compositionLocalOf<List<String>> { emptyList() }
 
 @Composable
-private fun NewTile(modifier: Modifier, onClick: () -> Unit) {
+private fun NewTile(
+    modifier: Modifier,
+    label: String = "New",
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.Add,
+    onClick: () -> Unit,
+) {
     Column(
         modifier
             .clip(RoundedCornerShape(14.dp))
@@ -152,9 +180,9 @@ private fun NewTile(modifier: Modifier, onClick: () -> Unit) {
         Box(
             Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
+        ) { Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
         Spacer(Modifier.height(6.dp))
-        Text("New", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
+        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -200,6 +228,8 @@ fun EditTxnSheet(
     onDelete: () -> Unit,
     onCreateCategory: (CategoryDef) -> Unit,
     aiTop: List<Pair<String, Double>> = emptyList(),
+    /** Split: (state when splitting, parts). The sheet closes. */
+    onSplit: ((Txn, List<Pair<String, Double>>) -> Unit)? = null,
 ) {
     var latest by remember { mutableStateOf(txn) }
     var rule by remember { mutableStateOf(txn.smsKey != null) }
@@ -210,7 +240,10 @@ fun EditTxnSheet(
         }
     }
     Sheet(onDismiss = { onDone(latest, rule); onDismiss() }) {
-        TxnEditorContent(txn, onChange = { t, r -> latest = t; rule = r }, onDelete, onCreateCategory, aiTop)
+        TxnEditorContent(
+            txn, onChange = { t, r -> latest = t; rule = r }, onDelete, onCreateCategory, aiTop,
+            onSplit = onSplit?.let { f -> { parts: List<Pair<String, Double>> -> f(latest, parts); onDismiss() } },
+        )
     }
 }
 
@@ -221,8 +254,10 @@ fun TxnEditorContent(
     onDelete: () -> Unit,
     onCreateCategory: (CategoryDef) -> Unit = {},
     aiTop: List<Pair<String, Double>> = emptyList(),
+    onSplit: ((List<Pair<String, Double>>) -> Unit)? = null,
 ) {
     var creating by remember { mutableStateOf(false) }
+    var splitting by remember { mutableStateOf(false) }
     var merchant by remember { mutableStateOf(txn.merchant) }
     var category by remember { mutableStateOf(txn.category) }
     var note by remember { mutableStateOf(txn.note) }
@@ -290,6 +325,11 @@ fun TxnEditorContent(
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
+        if (onSplit != null && txn.isDebit && category != Categories.SELF) {
+            TextButton(onClick = { splitting = true }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                Text("Split into categories…")
+            }
+        }
         Spacer(Modifier.height(8.dp))
         SwitchRow(
             "Always use for “${merchant.trim().ifBlank { txn.merchant }}”",
@@ -354,6 +394,9 @@ fun TxnEditorContent(
                 Text(if (confirmDelete) "Tap again to delete" else "Delete")
             }
         }
+    }
+    if (splitting && onSplit != null) {
+        SplitDialog(txn.amount, category, Categories.expense, onDismiss = { splitting = false }) { splitting = false; onSplit(it) }
     }
     if (creating) {
         CategoryEditorSheet(
@@ -596,4 +639,48 @@ fun BudgetEditorContent(
             ) { Text("Save budget") }
         }
     }
+}
+
+/** Split a payment: the main entry keeps the remainder in [mainCategory]. */
+@Composable
+private fun SplitDialog(total: Double, mainCategory: String, options: List<String>, onDismiss: () -> Unit, onSplit: (List<Pair<String, Double>>) -> Unit) {
+    val parts = remember { androidx.compose.runtime.mutableStateListOf(options.firstOrNull { it != mainCategory } ?: mainCategory to "") }
+    val amounts = parts.map { it.second.toDoubleOrNull() ?: 0.0 }
+    val rest = total - amounts.sum()
+    val ok = amounts.all { it > 0 } && rest >= 0.01
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Split ${fmt(total)}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                parts.forEachIndexed { i, (cat, amt) ->
+                    var open by remember { mutableStateOf(false) }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+                        Box(Modifier.weight(1f)) {
+                            androidx.compose.material3.AssistChip(onClick = { open = true }, label = { Text(cat, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                            androidx.compose.material3.DropdownMenu(open, { open = false }) {
+                                options.forEach { o ->
+                                    androidx.compose.material3.DropdownMenuItem(text = { Text(o) }, onClick = { parts[i] = o to amt; open = false })
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            amt, { v -> parts[i] = cat to v.filter { it.isDigit() || it == '.' } },
+                            prefix = { Text("₹") }, singleLine = true, modifier = Modifier.width(110.dp),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                        )
+                        IconButton(onClick = { if (parts.size > 1) parts.removeAt(i) }) { Icon(Icons.Rounded.Close, null) }
+                    }
+                }
+                TextButton(onClick = { parts.add((options.firstOrNull { o -> o != mainCategory && parts.none { it.first == o } } ?: mainCategory) to "") }) { Text("+ Add part") }
+                Text(
+                    if (rest >= 0) "$mainCategory keeps ${fmt(rest)}" else "Parts add up to more than ${fmt(total)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (rest >= 0.01) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        confirmButton = { TextButton(enabled = ok, onClick = { onSplit(parts.map { it.first to (it.second.toDoubleOrNull() ?: 0.0) }) }) { Text("Split") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

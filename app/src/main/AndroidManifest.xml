@@ -74,6 +74,9 @@
             android:name=".DailySummaryReceiver"
             android:exported="false" />
         <receiver
+            android:name=".TxnActionReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".RescheduleReceiver"
             android:exported="false">
             <intent-filter>

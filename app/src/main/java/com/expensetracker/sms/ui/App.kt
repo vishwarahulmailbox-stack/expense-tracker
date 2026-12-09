@@ -125,7 +125,14 @@ fun App(vm: AppViewModel = viewModel(), launch: LaunchRequest? = null, onLaunchH
             else if (activity == null) noLock = true
             else unlockWithDeviceLock(activity, onSuccess = { vm.unlockIncome(); then() }, onNoScreenLock = { noLock = true })
         }
-        CompositionLocalProvider(LocalIncomeHidden provides vm.incomeLocked, LocalRevealIncome provides reveal) {
+        val since = System.currentTimeMillis() - 90L * 86_400_000
+        val frequent = remember(vm.state.all) {
+            vm.state.all.filter { it.timestamp >= since }.groupingBy { it.category }.eachCount()
+                .entries.sortedByDescending { it.value }.map { it.key }
+        }
+        CompositionLocalProvider(
+            LocalIncomeHidden provides vm.incomeLocked, LocalRevealIncome provides reveal, LocalFrequentCategories provides frequent,
+        ) {
             MainScaffold(vm, onPrivacy = { showPrivacy = true }, launch = launch, onLaunchHandled = onLaunchHandled)
         }
         if (noLock) {
@@ -227,6 +234,14 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
     // Opened from a bill notification
     LaunchedEffect(launch, vm.state.bills) {
         val l = launch ?: return@LaunchedEffect
+        // "Change" on a new-transaction notification: open its editor.
+        if (l.editTxnId != null) {
+            val t = vm.state.all.firstOrNull { it.id == l.editTxnId }
+                ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.expensetracker.sms.Db.get(ctx).txn(l.editTxnId) }
+            onLaunchHandled()
+            if (t != null) openTxn(t)
+            return@LaunchedEffect
+        }
         dest = Dest.Bills
         if (l.payBillId == null) {
             onLaunchHandled()
@@ -430,7 +445,7 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     CategoriesScreen(onSave = vm::saveCategory, onDelete = vm::deleteCategory)
                 } else if (showSkipped) {
                     LaunchedEffect(Unit) { vm.loadSkipped() }
-                    SkippedScreen(vm.skipped, onAdd = vm::addSkippedAsTxn, onDismiss = vm::dismissSkipped, onClearAll = vm::clearSkipped)
+                    SkippedScreen(vm.skipped, onAdd = vm::addSkippedAsTxn, onDismiss = vm::dismissSkipped, onClearAll = vm::clearSkipped, onTrust = vm::trustSender)
                 } else SettingsScreen(
                     onRescan = { days -> vm.importSms(firstTime = false, days = days) },
                     onExport = { exporting = true },
@@ -450,6 +465,18 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     onDailySummary = vm::setDailySummary,
                     cashWallet = vm.cashWallet,
                     onCashWallet = vm::setCashWallet,
+                    hideInRecents = vm.hideInRecents,
+                    onHideInRecents = { on -> vm.setHideInRecentsPref(on); ctx.findActivity()?.let { com.expensetracker.sms.MainActivity.applySecure(it) } },
+                    appLock = vm.appLock,
+                    onAppLock = { on ->
+                        val act = ctx.findActivity()
+                        if (!on) vm.setAppLockPref(false)
+                        else if (act != null) unlockWithDeviceLock(
+                            act, onSuccess = { vm.setAppLockPref(true) },
+                            onNoScreenLock = { vm.toast("Set a screen lock on your phone first") },
+                            title = "Turn on app lock",
+                        )
+                    },
                     onBackup = { uri, pw -> reveal { vm.backup(uri, pw) } },
                     onRestore = { uri, pw -> vm.restore(uri, pw) },
                 )
@@ -513,6 +540,7 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
             onDone = { final, rule -> vm.finishEdit(t, final, rule) },
             onDelete = { vm.deleteTxn(t); editing = null },
             onCreateCategory = { vm.saveCategory(it, null) },
+            onSplit = { latest, parts -> vm.splitTxn(t, latest, parts) },
             aiTop = androidx.compose.runtime.produceState(emptyList<Pair<String, Double>>(), t.id) {
                 if (t.isDebit) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { vm.aiTopFor(t) }
             }.value,

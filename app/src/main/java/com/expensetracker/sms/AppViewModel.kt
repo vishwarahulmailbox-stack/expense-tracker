@@ -106,6 +106,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var skipped by mutableStateOf<List<SkippedSms>>(emptyList())
         private set
 
+    fun toast(msg: String) { state = state.copy(message = msg) }
+
+    var appLock by mutableStateOf(prefs.getBoolean(MainActivity.PREF_APP_LOCK, false))
+        private set
+    fun setAppLockPref(on: Boolean) { appLock = on; prefs.edit().putBoolean(MainActivity.PREF_APP_LOCK, on).apply() }
+    var hideInRecents by mutableStateOf(prefs.getBoolean(MainActivity.PREF_SECURE, false))
+        private set
+    fun setHideInRecentsPref(on: Boolean) { hideInRecents = on; prefs.edit().putBoolean(MainActivity.PREF_SECURE, on).apply() }
+
     init {
         // Many quick changes (an import, auto-save while typing) → one reload, not dozens.
         viewModelScope.launch { DataBus.version.debounce(150).collect { reload() } }
@@ -293,7 +302,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------ undo
 
     /** What the last change did, so the snackbar's Undo can put it back. */
-    data class UndoAction(val label: String, val before: List<Txn>, val deleted: List<Txn>, val rules: Map<String, String>?)
+    data class UndoAction(val label: String, val before: List<Txn>, val deleted: List<Txn>, val rules: Map<String, String>?, val added: List<Long> = emptyList())
 
     var undo by mutableStateOf<UndoAction?>(null)
         private set
@@ -313,9 +322,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val after = db.allTxns().associateBy { it.id }
                     val changed = before.values.filter { b -> after[b.id]?.let { it != b } == true }
                     val deleted = before.values.filter { it.id !in after }
+                    val added = after.keys.filter { it !in before }
                     val rules = db.rulesSnapshot().takeIf { it != rulesBefore }?.let { rulesBefore }
-                    if (changed.isEmpty() && deleted.isEmpty() && rules == null) null
-                    else UndoAction(label(changed.size + deleted.size), changed, deleted, rules)
+                    if (changed.isEmpty() && deleted.isEmpty() && added.isEmpty() && rules == null) null
+                    else UndoAction(label(changed.size + deleted.size), changed, deleted, rules, added)
                 }
             }
             action.exceptionOrNull()?.let { state = state.copy(message = it.message ?: "Something went wrong") }
@@ -332,6 +342,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching {
                     u.before.forEach { db.update(it) }
                     u.deleted.forEach { db.restoreTxn(it) }
+                    u.added.forEach { db.delete(it) }
                     u.rules?.let { db.replaceRules(it) }
                 }
             }
@@ -341,6 +352,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearUndo(u: UndoAction) { if (undo === u) undo = null }
+
+    /**
+     * Split one payment into categories: [t] keeps what's left, each part becomes its own
+     * entry (same payee, time and account). Totals don't change. Undo puts it back.
+     */
+    fun splitTxn(original: Txn, t: Txn, parts: List<Pair<String, Double>>) {
+        val sum = parts.sumOf { it.second }
+        if (parts.isEmpty() || sum <= 0 || sum >= t.amount) return
+        undoable({ "Split into ${parts.size + 1} parts" }, include = listOf(original)) {
+            db.update(t.copy(amount = Math.round((t.amount - sum) * 100) / 100.0))
+            parts.forEach { (cat, amt) ->
+                db.insert(
+                    Txn(
+                        smsKey = null, amount = amt, isDebit = t.isDebit, merchant = t.merchant, account = t.account,
+                        category = cat, timestamp = t.timestamp, body = "Split from a payment to ${t.merchant}",
+                        bank = t.bank, acctType = t.acctType, aiReviewed = true, tags = t.tags,
+                    ),
+                )
+            }
+        }
+    }
 
     // ------------------------------------------------------------ AI
 
@@ -547,6 +579,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { SmsImporter.addSkipped(getApplication(), item) }
             state = state.copy(message = if (ok) "Added as a transaction" else "Couldn't read an amount — add it with the + button")
+            loadSkipped()
+            DataBus.bump()
+        }
+    }
+
+    /** "This is my bank": read this sender's messages from now on, and the skipped ones again. */
+    fun trustSender(item: SkippedSms) {
+        viewModelScope.launch {
+            val n = withContext(Dispatchers.IO) { SmsImporter.trustSender(getApplication(), item.sender) }
+            state = state.copy(message = "${SmsParser.senderName(item.sender)} will be read from now on" + if (n > 0) " · $n added" else "")
             loadSkipped()
             DataBus.bump()
         }

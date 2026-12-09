@@ -48,7 +48,7 @@ private val whenFmt = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.ENGLIS
  * OTPs and personal messages are never stored, so they never appear here.
  */
 @Composable
-fun SkippedScreen(items: List<SkippedSms>, onAdd: (SkippedSms) -> Unit, onDismiss: (SkippedSms) -> Unit, onClearAll: () -> Unit) {
+fun SkippedScreen(items: List<SkippedSms>, onAdd: (SkippedSms) -> Unit, onDismiss: (SkippedSms) -> Unit, onClearAll: () -> Unit, onTrust: (SkippedSms) -> Unit = {}) {
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     val reasons = items.map { it.reason }.distinct()
     val shown = items.filter { filter == null || it.reason.name == filter }
@@ -86,7 +86,7 @@ fun SkippedScreen(items: List<SkippedSms>, onAdd: (SkippedSms) -> Unit, onDismis
                 }
             }
         }
-        items(shown, key = { it.key }) { s -> SkippedRow(s, { onAdd(s) }, { onDismiss(s) }) }
+        items(shown, key = { it.key }) { s -> SkippedRow(s, { onAdd(s) }, { onDismiss(s) }, { onTrust(s) }) }
         item {
             TextButton(onClick = onClearAll, modifier = Modifier.fillMaxWidth()) { Text("Clear list") }
         }
@@ -94,7 +94,7 @@ fun SkippedScreen(items: List<SkippedSms>, onAdd: (SkippedSms) -> Unit, onDismis
 }
 
 @Composable
-private fun SkippedRow(s: SkippedSms, onAdd: () -> Unit, onDismiss: () -> Unit) {
+private fun SkippedRow(s: SkippedSms, onAdd: () -> Unit, onDismiss: () -> Unit, onTrust: () -> Unit) {
     var expanded by rememberSaveable(s.key) { mutableStateOf(false) }
     AppCard(padding = PaddingValues(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -121,6 +121,9 @@ private fun SkippedRow(s: SkippedSms, onAdd: () -> Unit, onDismiss: () -> Unit) 
             modifier = Modifier.padding(end = 8.dp).clickable { expanded = !expanded },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (s.reason == SkipReason.NOT_FROM_BANK) {
+                TextButton(onClick = onTrust) { Text("It's my bank") }
+            }
             TextButton(onClick = onDismiss) {
                 Icon(Icons.Rounded.Close, null, Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))

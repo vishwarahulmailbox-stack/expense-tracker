@@ -128,7 +128,7 @@ object SmsParser {
      * Decides whether an SMS is a transaction. [lenient] skips the "is this really a
      * transaction" checks; used when you tap "Add as transaction" on a skipped message.
      */
-    fun classify(sender: String, body: String, lenient: Boolean = false): ParseResult {
+    fun classify(sender: String, body: String, lenient: Boolean = false, trusted: Boolean = false): ParseResult {
         val text = body.replace('\n', ' ').replace('\r', ' ')
         if (!lenient) {
             if (sender.none { it.isLetter() }) return ParseResult.Skip(SkipReason.PERSONAL)
@@ -155,7 +155,8 @@ object SmsParser {
         if (amount == null || amount <= 0.0) return ParseResult.Skip(SkipReason.NO_AMOUNT)
 
         val kind = Banks.senderKind(sender)
-        if (!lenient && kind == SenderKind.OTHER && !accountRefRx.containsMatchIn(text)) {
+        // [trusted]: you told us this sender sends real bank SMS (e.g. a small co-op bank).
+        if (!lenient && !trusted && kind == SenderKind.OTHER && !accountRefRx.containsMatchIn(text)) {
             return ParseResult.Skip(SkipReason.NOT_FROM_BANK)
         }
 

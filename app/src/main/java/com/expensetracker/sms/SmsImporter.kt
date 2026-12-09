@@ -7,6 +7,28 @@ import android.provider.Telephony
 
 object SmsImporter {
 
+    /**
+     * Senders you marked as "my bank" on a skipped SMS. Their messages are read like bank SMS
+     * (OTPs, offers and reminders are still skipped). Only the sender name is kept.
+     */
+    fun trustedSenders(ctx: Context): Set<String> =
+        ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE).getStringSet("trusted_senders", emptySet()).orEmpty()
+
+    fun trustSender(ctx: Context, sender: String): Int {
+        val name = SmsParser.senderName(sender).uppercase()
+        val p = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        p.edit().putStringSet("trusted_senders", trustedSenders(ctx) + name).apply()
+        // Read this sender's skipped messages again.
+        val db = Db.get(ctx)
+        var added = 0
+        db.skipped(5000).filter { SmsParser.senderName(it.sender).uppercase() == name && it.reason == SkipReason.NOT_FROM_BANK }.forEach { s ->
+            val r = SmsParser.classify(s.sender, s.body, trusted = true)
+            if (r is ParseResult.Ok && save(ctx, r.txn, s.sender, s.body, s.timestamp, notify = false, SelfTransfer.myNames(ctx), db.knownAccounts())) added++
+            if (r is ParseResult.Ok) db.deleteSkipped(s.key)
+        }
+        return added
+    }
+
     /** Same SMS -> same key, whether it came live or from an inbox scan. */
     private fun key(addr: String, body: String): String {
         val b = body.trim()
@@ -25,7 +47,8 @@ object SmsImporter {
     ): Boolean {
         // Bill / statement / upcoming auto-debit? (OTPs and personal messages are ignored inside.)
         val isBill = runCatching { BillEngine.onBillSms(ctx, addr, body, toLocalDate(ts), key(addr, body)) }.getOrDefault(false)
-        when (val r = SmsParser.classify(addr, body)) {
+        val trusted = SmsParser.senderName(addr).uppercase() in trustedSenders(ctx)
+        when (val r = SmsParser.classify(addr, body, trusted = trusted)) {
             is ParseResult.Skip -> {
                 // OTPs and personal messages are never stored. Others are kept for review if they mention money.
                 if (!isBill && r.reason.keep && SmsParser.hasAmount(body)) {

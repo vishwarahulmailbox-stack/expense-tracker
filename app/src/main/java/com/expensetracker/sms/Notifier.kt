@@ -21,6 +21,7 @@ object Notifier {
     private const val CH_DAILY = "daily"
     const val EXTRA_OPEN_BILLS = "open_bills"
     const val EXTRA_PAY_BILL = "pay_bill_id"
+    const val EXTRA_EDIT_TXN = "edit_txn"
 
     private fun ensureChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -60,8 +61,37 @@ object Notifier {
             hideIncome -> "Money received · ${t.merchant}" // amount stays behind the screen lock
             else -> "${fmt(t.amount)} received · ${t.merchant}"
         }
-        show(ctx, CH_TXN, (t.id % 100000).toInt() + 10, title, "${t.category} · tap to change category")
+        if (!t.isDebit) {
+            show(ctx, CH_TXN, txnNotifId(t.id), title, "${t.category} · tap to change category")
+            return
+        }
+        // Spends get two quick actions: keep the category (teaches the AI) or change it.
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        ensureChannels(ctx)
+        val id = txnNotifId(t.id)
+        val change = PendingIntent.getActivity(
+            ctx, id, Intent(ctx, MainActivity::class.java).putExtra(EXTRA_EDIT_TXN, t.id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val ok = PendingIntent.getBroadcast(
+            ctx, id, Intent(ctx, TxnActionReceiver::class.java).setAction(TxnActionReceiver.CONFIRM).putExtra(EXTRA_EDIT_TXN, t.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(ctx, CH_TXN)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(title)
+            .setContentText(t.category)
+            .setContentIntent(change)
+            .setAutoCancel(true)
+            .addAction(0, "✓ ${t.category}", ok)
+            .addAction(0, "Change", change)
+            .build()
+        NotificationManagerCompat.from(ctx).notify(id, n)
     }
+
+    fun txnNotifId(id: Long) = (id % 100000).toInt() + 10
 
     fun budget(ctx: Context, id: Int, title: String, text: String) = show(ctx, CH_BUDGET, id, title, text)
 
@@ -124,4 +154,27 @@ object BudgetAlerts {
                 Notifier.budget(ctx, id, "$name: 80% used", "Spent ${fmt(now)} of ${fmt(limit)}. Only ${fmt(limit - now)} left this month.")
         }
     }
+}
+
+/** "✓ Food" on a new-spend notification: the category is right. Marks it reviewed and teaches the AI. */
+class TxnActionReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action != CONFIRM) return
+        val id = intent.getLongExtra(Notifier.EXTRA_EDIT_TXN, -1L).takeIf { it > 0 } ?: return
+        NotificationManagerCompat.from(ctx).cancel(Notifier.txnNotifId(id))
+        val pending = goAsync()
+        Thread {
+            runCatching {
+                val db = Db.get(ctx)
+                db.txn(id)?.let { t ->
+                    db.update(t.copy(aiReviewed = true))
+                    CategoryAI.learn(ctx, t.merchant, t.category, 1f)
+                    DataBus.bump()
+                }
+            }
+            pending.finish()
+        }.start()
+    }
+
+    companion object { const val CONFIRM = "com.expensetracker.sms.CONFIRM_CATEGORY" }
 }

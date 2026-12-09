@@ -46,6 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Refresh
@@ -92,6 +93,10 @@ fun SettingsScreen(
     onRestore: (android.net.Uri, String) -> Unit = { _, _ -> },
     cashWallet: Boolean = false,
     onCashWallet: (Boolean) -> Unit = {},
+    hideInRecents: Boolean = false,
+    onHideInRecents: (Boolean) -> Unit = {},
+    appLock: Boolean = false,
+    onAppLock: (Boolean) -> Unit = {},
 ) {
     // Backup: password first, then where to save. Restore: pick the file, then its password.
     var backupPw by remember { mutableStateOf<String?>(null) }
@@ -162,6 +167,16 @@ fun SettingsScreen(
                 SettingsRow(
                     Icons.Rounded.DeleteForever, "Delete all data", "Remove all transactions, budgets and rules",
                     tint = MaterialTheme.colorScheme.error, onClick = { confirmClear = true },
+                )
+            }
+        }
+        item {
+            SettingsGroup("Security") {
+                SwitchRow(Icons.Rounded.Lock, "App lock", if (appLock) "Asks for your phone's screen lock when you open the app" else "Off", appLock, onAppLock)
+                SwitchRow(
+                    Icons.Rounded.VisibilityOff, "Hide in recent apps",
+                    if (hideInRecents) "Blank preview in the app switcher; screenshots are blocked" else "Off",
+                    hideInRecents, onHideInRecents,
                 )
             }
         }

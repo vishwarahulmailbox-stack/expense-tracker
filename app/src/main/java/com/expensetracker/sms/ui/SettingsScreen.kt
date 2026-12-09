@@ -47,6 +47,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.RadioButton
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Refresh
@@ -55,7 +57,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -229,6 +230,30 @@ fun SettingsScreen(
         }
         item {
             SettingsGroup("About") {
+                var pickLang by remember { mutableStateOf(false) }
+                SettingsRow(Icons.Rounded.Translate, "Language", if (AppLang.code.value == "hi") "हिन्दी" else "English") { pickLang = true }
+                if (pickLang) {
+                    AlertDialog(
+                        onDismissRequest = { pickLang = false },
+                        title = { Text("Language") },
+                        text = {
+                            Column {
+                                listOf("en" to "English", "hi" to "हिन्दी (Hindi)").forEach { (c, label) ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { AppLang.set(ctx, c); pickLang = false }.padding(vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        RadioButton(selected = AppLang.code.value == c, onClick = { AppLang.set(ctx, c); pickLang = false })
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(label)
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {},
+                    )
+                }
+                Divider()
                 SettingsRow(Icons.Rounded.Policy, "Privacy policy", null, onClick = onPrivacy)
                 Divider()
                 SettingsRow(Icons.Rounded.Info, "Version", BuildConfig.VERSION_NAME, showArrow = false, onClick = {})

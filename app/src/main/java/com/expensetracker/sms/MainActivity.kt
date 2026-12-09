@@ -23,6 +23,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         applySecure(this)
+        com.expensetracker.sms.ui.AppLang.init(this)
         if (savedInstanceState == null) locked.value = prefs.getBoolean(PREF_APP_LOCK, false)
         BillReminders.schedule(this)
         DailySummary.schedule(this)

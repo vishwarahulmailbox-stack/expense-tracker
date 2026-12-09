@@ -427,6 +427,8 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     dailyOn = vm.dailyOn,
                     dailyMinutes = vm.dailyMinutes,
                     onDailySummary = vm::setDailySummary,
+                    onBackup = { uri, pw -> reveal { vm.backup(uri, pw) } },
+                    onRestore = { uri, pw -> vm.restore(uri, pw) },
                 )
             }
           }

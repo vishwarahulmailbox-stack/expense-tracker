@@ -299,6 +299,55 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun aiTopFor(t: Txn): List<Pair<String, Double>> =
         runCatching { CategoryAI.predict(getApplication(), t.merchant, t.body) }.getOrDefault(emptyList())
 
+    // ------------------------------------------------------------ backup
+
+    /** Write an encrypted backup to the file the user picked. */
+    fun backup(uri: Uri, password: String) {
+        if (state.busy) return
+        state = state.copy(busy = true, message = "Making backup…")
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val app = getApplication<Application>()
+                    val bytes = Backup.export(app, password)
+                    app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
+                    db.allTxns().size
+                }
+            }
+            state = state.copy(
+                busy = false,
+                message = r.fold({ "Backup saved: $it transactions. Keep the password safe, it can't be recovered." }, { "Backup failed: ${it.message}" }),
+            )
+        }
+    }
+
+    /** Replace everything with the backup in the file. Nothing changes if the password is wrong. */
+    fun restore(uri: Uri, password: String) {
+        if (state.busy) return
+        state = state.copy(busy = true, message = "Restoring…")
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val app = getApplication<Application>()
+                    val bytes = app.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                    Backup.restore(app, bytes, password)
+                }
+            }
+            r.onSuccess {
+                myNames = SelfTransfer.namesText(getApplication())
+                hideIncome = prefs.getBoolean("hide_income", true)
+                dailyOn = DailySummary.isOn(getApplication()); dailyMinutes = DailySummary.minutes(getApplication())
+                DailySummary.schedule(getApplication(), replace = true)
+                refreshAiStats()
+            }
+            state = state.copy(
+                busy = false,
+                message = r.fold({ "Restored ${it.txns} transactions and ${it.bills} bills" }, { it.message ?: "Restore failed" }),
+            )
+            DataBus.bump()
+        }
+    }
+
     fun resetAi() {
         io { CategoryAI.reset(getApplication()) }
         aiCorrections = 0

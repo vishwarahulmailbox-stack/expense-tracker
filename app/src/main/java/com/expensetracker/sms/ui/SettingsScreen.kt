@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Close
@@ -85,7 +87,19 @@ fun SettingsScreen(
     dailyOn: Boolean = true,
     dailyMinutes: Int = 21 * 60,
     onDailySummary: (Boolean, Int) -> Unit = { _, _ -> },
+    onBackup: (android.net.Uri, String) -> Unit = { _, _ -> },
+    onRestore: (android.net.Uri, String) -> Unit = { _, _ -> },
 ) {
+    // Backup: password first, then where to save. Restore: pick the file, then its password.
+    var backupPw by remember { mutableStateOf<String?>(null) }
+    var askBackupPw by remember { mutableStateOf(false) }
+    var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val saveFile = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri -> val pw = backupPw; backupPw = null; if (uri != null && pw != null) onBackup(uri, pw) }
+    val openFile = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) restoreUri = uri }
     var pickTime by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
@@ -137,6 +151,10 @@ fun SettingsScreen(
                 SettingsRow(Icons.Rounded.MarkEmailUnread, "Skipped messages", "Money SMS that weren't counted, and why", onClick = onOpenSkipped)
                 Divider()
                 SettingsRow(Icons.Rounded.FileDownload, "Export data", "CSV of any period, with SMS text if you want", onClick = onExport)
+                Divider()
+                SettingsRow(Icons.Rounded.Backup, "Back up everything", "Password-protected file: save it to Drive or Downloads", onClick = { askBackupPw = true })
+                Divider()
+                SettingsRow(Icons.Rounded.SettingsBackupRestore, "Restore from backup", "Bring back your data on a new phone or after reinstalling", onClick = { openFile.launch(arrayOf("*/*")) })
                 Divider()
                 SettingsRow(
                     Icons.Rounded.DeleteForever, "Delete all data", "Remove all transactions, budgets and rules",
@@ -211,6 +229,29 @@ fun SettingsScreen(
             confirmButton = { TextButton(onClick = { editNames = false; onSaveNames(text) }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { editNames = false }) { Text("Cancel") } },
         )
+    }
+
+    if (askBackupPw) {
+        PasswordDialog(
+            title = "Protect your backup",
+            text = "Choose a password for the backup file. You'll need it to restore. It can't be recovered if you forget it.",
+            confirmTwice = true,
+            action = "Choose where to save",
+            onDismiss = { askBackupPw = false },
+        ) { pw ->
+            askBackupPw = false
+            backupPw = pw
+            saveFile.launch("expense-tracker-backup-${java.time.LocalDate.now()}.etbackup")
+        }
+    }
+    restoreUri?.let { uri ->
+        PasswordDialog(
+            title = "Restore backup",
+            text = "This replaces all data in the app with the backup. Enter the backup's password.",
+            confirmTwice = false,
+            action = "Restore",
+            onDismiss = { restoreUri = null },
+        ) { pw -> restoreUri = null; onRestore(uri, pw) }
     }
 
     if (pickTime) {
@@ -306,6 +347,55 @@ private fun SettingsRow(
         }
         if (showArrow) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+private fun PasswordDialog(
+    title: String,
+    text: String,
+    confirmTwice: Boolean,
+    action: String,
+    onDismiss: () -> Unit,
+    onOk: (String) -> Unit,
+) {
+    var pw by remember { mutableStateOf("") }
+    var pw2 by remember { mutableStateOf("") }
+    val tooShort = pw.length < 6
+    val mismatch = confirmTwice && pw2.isNotEmpty() && pw != pw2
+    val ok = !tooShort && (!confirmTwice || pw == pw2)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Lock, null) },
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = pw, onValueChange = { pw = it }, singleLine = true,
+                    label = { Text("Password") },
+                    supportingText = { if (pw.isNotEmpty() && tooShort) Text("At least 6 characters") },
+                    isError = pw.isNotEmpty() && tooShort,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (confirmTwice) {
+                    OutlinedTextField(
+                        value = pw2, onValueChange = { pw2 = it }, singleLine = true,
+                        label = { Text("Same password again") },
+                        supportingText = { if (mismatch) Text("Passwords don't match") },
+                        isError = mismatch,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onOk(pw) }, enabled = ok) { Text(action) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 fun timeLabel(minutes: Int): String =

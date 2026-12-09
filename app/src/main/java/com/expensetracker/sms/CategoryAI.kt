@@ -319,6 +319,9 @@ object CategoryAI {
         return user.corrections
     }
 
+    /** After a restore: forget what's in memory, read the learning again from the database. */
+    fun reloadUser() = synchronized(this) { user.clear(); userLoaded = false }
+
     fun reset(ctx: Context) {
         val db = Db.get(ctx).writableDatabase
         db.delete("ml_user", null, null)

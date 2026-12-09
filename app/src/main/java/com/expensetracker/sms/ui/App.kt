@@ -498,7 +498,9 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
             onDone = { final, rule -> vm.finishEdit(t, final, rule) },
             onDelete = { vm.deleteTxn(t); editing = null },
             onCreateCategory = { vm.saveCategory(it, null) },
-            aiTop = remember(t.id) { if (t.isDebit) vm.aiTop(t.merchant) else emptyList() },
+            aiTop = androidx.compose.runtime.produceState(emptyList<Pair<String, Double>>(), t.id) {
+                if (t.isDebit) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { vm.aiTopFor(t) }
+            }.value,
         )
     }
     if (reviewing) {

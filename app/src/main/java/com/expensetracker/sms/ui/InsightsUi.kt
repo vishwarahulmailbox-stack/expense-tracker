@@ -614,7 +614,11 @@ fun CategoriseContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(left, key = { it.first.key }) { (m, txns) ->
-                val suggestions = remember(m.key) { suggestionsFor(m.name).filter { it.first != Categories.OTHERS }.take(3) }
+                val suggestions by androidx.compose.runtime.produceState(emptyList<Pair<String, Double>>(), m.key) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        runCatching { suggestionsFor(m.name) }.getOrDefault(emptyList()).filter { it.first != Categories.OTHERS }.take(3)
+                    }
+                }
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.animateItem()) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

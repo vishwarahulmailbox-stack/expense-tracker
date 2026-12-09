@@ -1,8 +1,6 @@
 package com.expensetracker.sms
 
 import android.content.Context
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
@@ -31,19 +29,30 @@ object DailySummary {
         schedule(ctx, replace = true)
     }
 
-    /** Next run at the chosen time. [replace] = settings changed; otherwise keep an already planned run. */
+    /**
+     * Next summary at the chosen time. Uses an "allow while idle" alarm, so it arrives on time
+     * even when the phone is resting (WorkManager could run it 15–60 min late). No special
+     * permission needed. [replace] is kept for callers; the alarm is always re-set.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun schedule(ctx: Context, replace: Boolean = false) {
-        val wm = WorkManager.getInstance(ctx)
-        if (!isOn(ctx)) { wm.cancelUniqueWork(WORK); return }
+        WorkManager.getInstance(ctx).cancelUniqueWork(WORK) // older versions used WorkManager
+        val am = ctx.getSystemService(android.app.AlarmManager::class.java) ?: return
+        val pi = android.app.PendingIntent.getBroadcast(
+            ctx, 9001, android.content.Intent(ctx, DailySummaryReceiver::class.java).setAction(ACTION),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        am.cancel(pi)
+        if (!isOn(ctx)) return
         val now = LocalDateTime.now()
         val m = minutes(ctx)
         var next = now.toLocalDate().atTime(LocalTime.of(m / 60, m % 60))
-        if (!next.isAfter(now.plusMinutes(1))) next = next.plusDays(1)
-        val req = OneTimeWorkRequestBuilder<DailySummaryWorker>()
-            .setInitialDelay(Duration.between(now, next).toMinutes(), TimeUnit.MINUTES)
-            .build()
-        wm.enqueueUniqueWork(WORK, if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, req)
+        if (!next.isAfter(now.plusSeconds(30))) next = next.plusDays(1)
+        val at = next.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
     }
+
+    const val ACTION = "com.expensetracker.sms.DAILY_SUMMARY"
 
     /** Title and text for a day. Pure, so it can be unit-tested. */
     fun message(txns: List<Txn>, day: LocalDate): Pair<String, String> {
@@ -70,10 +79,34 @@ object DailySummary {
     }
 }
 
+/** Kept so work queued by older versions finds its class; it only moves the schedule to an alarm. */
 class DailySummaryWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
     override fun doWork(): Result {
-        runCatching { DailySummary.showNow(applicationContext) }
-        DailySummary.schedule(applicationContext, replace = true) // plan tomorrow's
+        DailySummary.schedule(applicationContext)
         return Result.success()
+    }
+}
+
+/** The alarm fired: show today's summary and set tomorrow's. */
+class DailySummaryReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: android.content.Intent) {
+        if (intent.action != DailySummary.ACTION) return
+        val app = context.applicationContext
+        val pending = goAsync()
+        Thread {
+            try {
+                runCatching { DailySummary.showNow(app) }
+                DailySummary.schedule(app)
+            } finally {
+                pending.finish()
+            }
+        }.start()
+    }
+}
+
+/** Alarms are cleared on reboot, app update or clock change: set the daily summary again. */
+class RescheduleReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: android.content.Intent) {
+        runCatching { DailySummary.schedule(context.applicationContext) }
     }
 }

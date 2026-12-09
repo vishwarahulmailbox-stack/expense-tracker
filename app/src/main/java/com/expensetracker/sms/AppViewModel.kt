@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.FlowPreview::class)
+
 package com.expensetracker.sms
 
 import android.app.Application
@@ -8,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.net.Uri
@@ -101,7 +104,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
-        viewModelScope.launch { DataBus.version.collect { reload() } }
+        // Many quick changes (an import, auto-save while typing) → one reload, not dozens.
+        viewModelScope.launch { DataBus.version.debounce(150).collect { reload() } }
         // Load the on-device model in the background so the first suggestion is instant.
         viewModelScope.launch(Dispatchers.IO) { runCatching { CategoryAI.predict(app, "warm up") } }
         // v6: let the on-device AI sort existing "Others" once.
@@ -180,7 +184,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val recurring = runCatching {
                     Insights.detectRecurring(all, java.time.LocalDate.now(), { k -> billKeys.any { b -> b.isNotEmpty() && (k.contains(b) || b.contains(k)) } }, dismissed)
                 }.getOrDefault(emptyList())
-                listOf(db.txnsInMonth(m), db.budgets(), db.categories(), db.accounts(m), bills, all, recurring)
+                // One full read of the table, shared by the month view, accounts and insights.
+                val (start, end) = Db.monthRange(m)
+                val month = all.filter { it.timestamp in start until end }
+                listOf(month, db.budgets(), db.categories(), db.accounts(m, all), bills, all, recurring)
             }
             @Suppress("UNCHECKED_CAST")
             Categories.set(data[2] as List<CategoryDef>)

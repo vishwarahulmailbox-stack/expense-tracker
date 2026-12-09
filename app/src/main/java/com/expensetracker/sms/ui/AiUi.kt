@@ -201,7 +201,12 @@ fun AiReviewContent(
           if (i < total) Column {
                 val g = groups[i]
                 val t = g.first()
-                val top = remember(t.id) { suggestionsFor(t).filter { it.first != Categories.OTHERS && it.first != t.category }.take(3) }
+                // AI runs off the main thread so the sheet never stutters.
+                val top by androidx.compose.runtime.produceState(emptyList<Pair<String, Double>>(), t.id) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        runCatching { suggestionsFor(t) }.getOrDefault(emptyList()).filter { it.first != Categories.OTHERS && it.first != t.category }.take(3)
+                    }
+                }
 
                 // The payment
                 Column(

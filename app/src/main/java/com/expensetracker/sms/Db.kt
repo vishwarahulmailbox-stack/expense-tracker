@@ -440,11 +440,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
     private val loanRx = Regex("""\bloan\b""", RegexOption.IGNORE_CASE)
 
     /** Every account / card seen in SMS, with this month's activity and the latest known balance. */
-    fun accounts(ym: YearMonth): List<Account> {
+    /** [all] = every transaction, if the caller already loaded them (saves a second full read). */
+    fun accounts(ym: YearMonth, all: List<Txn>? = null): List<Account> {
         val (start, end) = monthRange(ym)
         val names = nicknames()
         val prefs = accountPrefs()
-        return allTxns().filter { it.accountKey != null }.groupBy { it.accountKey!! }.map { (key, list) ->
+        return (all ?: allTxns()).filter { it.accountKey != null }.groupBy { it.accountKey!! }.map { (key, list) ->
             val latest = list.maxBy { it.timestamp }
             val withBal = list.filter { it.balance != null }.maxByOrNull { it.timestamp }
             val pref = prefs[key]

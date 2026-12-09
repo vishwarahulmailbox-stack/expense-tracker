@@ -212,6 +212,19 @@ object Categorizer {
     )
 
     /** "Rahul Sharma" / "PRIYA K" with a UPI/IMPS clue → probably a person, not a shop. */
+    /**
+     * Payee looks like a person's name ("Vikas", "Sunita Kanda"), not a shop or brand.
+     * Used to keep "Always use for this payee" off by default: one person's category
+     * shouldn't silently spread to everyone with the same first name.
+     */
+    fun looksLikeName(merchant: String): Boolean {
+        val parts = merchant.lowercase().split(Regex("[\\s._]+")).filter { it.isNotBlank() }
+        if (parts.size !in 1..4) return false
+        if (parts.any { w -> w in businessWords || w.any { !it.isLetter() } }) return false
+        if (firstBrand(merchant) != null || firstShop(merchant) != null) return false
+        return parts.any { it.length >= 3 }
+    }
+
     fun looksLikePerson(merchant: String, body: String): Boolean {
         val parts = merchant.lowercase().split(Regex("[\\s._]+")).filter { it.isNotBlank() }
         if (parts.size !in 2..4) return false

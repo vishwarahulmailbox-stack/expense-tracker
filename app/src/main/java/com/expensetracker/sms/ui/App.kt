@@ -253,6 +253,14 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
         (s.recurring.map { it.key } + s.bills.mapNotNull { b -> b.hint?.let { com.expensetracker.sms.Insights.merchantKey(it) } }).toSet()
     }
 
+    // "Moved to Travel · Undo": one tap puts back every payment and rule that change touched.
+    val undo = vm.undo
+    LaunchedEffect(undo) {
+        undo ?: return@LaunchedEffect
+        val r = snack.showSnackbar(undo.label, actionLabel = "Undo", duration = androidx.compose.material3.SnackbarDuration.Long)
+        if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.performUndo() else vm.clearUndo(undo)
+    }
+
     LaunchedEffect(s.message) {
         s.message?.let {
             snack.showSnackbar(it)

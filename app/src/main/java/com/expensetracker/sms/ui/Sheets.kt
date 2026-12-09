@@ -228,7 +228,8 @@ fun TxnEditorContent(
     var note by remember { mutableStateOf(txn.note) }
     var ignored by remember { mutableStateOf(txn.ignored) }
     var tags by remember { mutableStateOf(txn.tags) }
-    var applyRule by remember { mutableStateOf(txn.smsKey != null) }
+    // On for shops and brands; off for people, so "Vikas" doesn't catch every Vikas.
+    var applyRule by remember { mutableStateOf(txn.smsKey != null && !com.expensetracker.sms.Categorizer.looksLikeName(txn.merchant)) }
     var showSms by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val initialRule = remember { applyRule }

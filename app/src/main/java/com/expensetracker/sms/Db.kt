@@ -524,6 +524,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
     fun insert(t: Txn): Long =
         writableDatabase.insertWithOnConflict("txns", null, t.toCv(), SQLiteDatabase.CONFLICT_IGNORE)
 
+    /** Put a deleted transaction back with its old id (Undo). */
+    fun restoreTxn(t: Txn) {
+        val cv = t.toCv().apply { put("id", t.id) }
+        writableDatabase.insertWithOnConflict("txns", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
     fun update(t: Txn) {
         writableDatabase.update("txns", t.toCv(), "id=?", arrayOf(t.id.toString()))
     }
@@ -569,6 +575,21 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
         } else {
             val cv = ContentValues().apply { put("category", category); put("amount", amount) }
             writableDatabase.insertWithOnConflict("budgets", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+    }
+
+    fun rulesSnapshot(): Map<String, String> = allRules()
+
+    /** Undo: put the rules table back exactly as it was. */
+    fun replaceRules(rules: Map<String, String>) {
+        val w = writableDatabase
+        w.beginTransaction()
+        try {
+            w.delete("rules", null, null)
+            rules.forEach { (m, c) -> w.insert("rules", null, ContentValues().apply { put("merchant", m); put("category", c) }) }
+            w.setTransactionSuccessful()
+        } finally {
+            w.endTransaction()
         }
     }
 

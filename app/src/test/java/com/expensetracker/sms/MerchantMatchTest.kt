@@ -27,4 +27,12 @@ class MerchantMatchTest {
         assertEquals("Junk Food", MerchantMatch.best("VIKAS KUMAR", rules)?.second)
         assertEquals(null, MerchantMatch.best("Sunita", rules))
     }
+
+    @Test fun personNamesKeepAlwaysUseOff() {
+        assertTrue(Categorizer.looksLikeName("Vikas"))
+        assertTrue(Categorizer.looksLikeName("Sunita Kanda"))
+        assertFalse(Categorizer.looksLikeName("Swiggy"))
+        assertFalse(Categorizer.looksLikeName("Jay Ambey General Store"))
+        assertFalse(Categorizer.looksLikeName("UBER INDIA SYSTEMS"))
+    }
 }

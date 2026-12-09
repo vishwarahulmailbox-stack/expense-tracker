@@ -260,15 +260,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val changed = original.category != final0.category
         val final = if (changed) final0.copy(aiReviewed = true, aiConf = null) else final0
         val t = normalized(original, final)
-        io {
+        if (!changed) { io { db.update(t) }; return }
+        // Category changed: undoable (also undoes "always use" spreading to other payments).
+        undoable({ n -> if (n > 1) "$n payments moved to ${t.category}" else "${t.merchant} moved to ${t.category}" }, include = listOf(original)) {
             db.update(t)
-            if (changed) {
-                CategoryAI.learn(getApplication(), t.merchant, t.category, 1f)
-                // Learn only when the category actually changed, so a note edit doesn't lock a merchant.
-                if (applyToMerchant) db.setRule(t.merchant, t.category)
-            }
+            CategoryAI.learn(getApplication(), t.merchant, t.category, 1f)
+            if (applyToMerchant) db.setRule(t.merchant, t.category)
         }
     }
+
+    // ------------------------------------------------------------ undo
+
+    /** What the last change did, so the snackbar's Undo can put it back. */
+    data class UndoAction(val label: String, val before: List<Txn>, val deleted: List<Txn>, val rules: Map<String, String>?)
+
+    var undo by mutableStateOf<UndoAction?>(null)
+        private set
+
+    /**
+     * Run [block], remembering every transaction and rule it changed. [include] = transactions
+     * already saved earlier in the same edit (auto-save), restored to these versions on Undo.
+     */
+    private fun undoable(label: (Int) -> String, include: List<Txn> = emptyList(), block: () -> Unit) {
+        viewModelScope.launch {
+            val action = withContext(Dispatchers.IO) {
+                runCatching {
+                    val before = db.allTxns().associateBy { it.id }.toMutableMap()
+                    include.forEach { before[it.id] = it }
+                    val rulesBefore = db.rulesSnapshot()
+                    block()
+                    val after = db.allTxns().associateBy { it.id }
+                    val changed = before.values.filter { b -> after[b.id]?.let { it != b } == true }
+                    val deleted = before.values.filter { it.id !in after }
+                    val rules = db.rulesSnapshot().takeIf { it != rulesBefore }?.let { rulesBefore }
+                    if (changed.isEmpty() && deleted.isEmpty() && rules == null) null
+                    else UndoAction(label(changed.size + deleted.size), changed, deleted, rules)
+                }
+            }
+            action.exceptionOrNull()?.let { state = state.copy(message = it.message ?: "Something went wrong") }
+            action.getOrNull()?.let { undo = it }
+            DataBus.bump()
+        }
+    }
+
+    fun performUndo() {
+        val u = undo ?: return
+        undo = null
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    u.before.forEach { db.update(it) }
+                    u.deleted.forEach { db.restoreTxn(it) }
+                    u.rules?.let { db.replaceRules(it) }
+                }
+            }
+            state = state.copy(message = "Undone")
+            DataBus.bump()
+        }
+    }
+
+    fun clearUndo(u: UndoAction) { if (undo === u) undo = null }
 
     // ------------------------------------------------------------ AI
 
@@ -286,10 +337,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Review card: keep or change the category; either way the model learns. */
     fun reviewTxn(t: Txn, category: String) {
         val changed = category != t.category
-        io {
+        val apply = {
             CategoryAI.learn(getApplication(), t.merchant, category, if (changed) 1f else 0.5f)
             db.update(t.copy(category = category, aiReviewed = true, aiConf = if (changed) null else t.aiConf))
         }
+        if (changed) undoable({ "${t.merchant} moved to $category" }) { apply() } else io { apply() }
     }
 
     fun aiTop(merchant: String): List<Pair<String, Double>> =
@@ -435,7 +487,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Categorise every transaction of a merchant at once (and remember it). */
     fun categoriseMerchant(txns: List<Txn>, category: String) {
         if (txns.isEmpty()) return
-        io {
+        undoable({ n -> "$n payment${if (n == 1) "" else "s"} from ${txns.first().merchant} moved to $category" }) {
             txns.forEach { db.update(normalized(it, it.copy(category = category, aiReviewed = true, aiConf = null))) }
             db.setRule(txns.first().merchant, category)
             CategoryAI.learn(getApplication(), txns.first().merchant, category, 1f)
@@ -507,7 +559,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun deleteTxn(t: Txn) = io { db.delete(t.id) }
+    fun deleteTxn(t: Txn) = undoable({ "Deleted ${t.merchant} · ${fmt(t.amount)}" }) { db.delete(t.id) }
 
     fun addManual(t: Txn) = io { db.insert(t) }
 

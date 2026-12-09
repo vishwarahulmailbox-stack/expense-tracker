@@ -34,7 +34,7 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.AccessTime
@@ -152,7 +152,7 @@ fun SettingsScreen(
                 Divider()
                 SettingsRow(Icons.Rounded.FileDownload, "Export data", "CSV of any period, with SMS text if you want", onClick = onExport)
                 Divider()
-                SettingsRow(Icons.Rounded.Backup, "Back up everything", "Password-protected file: save it to Drive or Downloads", onClick = { askBackupPw = true })
+                SettingsRow(Icons.Rounded.Save, "Back up everything", "Password-protected file: save it to Drive or Downloads", onClick = { askBackupPw = true })
                 Divider()
                 SettingsRow(Icons.Rounded.SettingsBackupRestore, "Restore from backup", "Bring back your data on a new phone or after reinstalling", onClick = { openFile.launch(arrayOf("*/*")) })
                 Divider()

@@ -153,8 +153,20 @@ class ScreenshotTest {
     @Test fun homeDark() = shot("1b_home_dark", dark = true) { WithMonth { HomeScreen(state, {}, {}, {}) } }
     @Test fun homeEmpty() = shot("1c_home_empty") { WithMonth { HomeScreen(UiState(), {}, {}, {}) } }
     @Test fun transactions() = shot("2_transactions") { WithMonth { TransactionsScreen(state, onTxn = {}) } }
-    @Test fun budgets() = shot("3_budgets") { WithMonth { BudgetScreen(state) {} } }
-    @Test fun budgetsEmpty() = shot("3b_budgets_empty") { WithMonth { BudgetScreen(state.copy(budgets = emptyMap())) {} } }
+    @Test fun budgets() = shot("3_budgets") {
+        WithMonth {
+            BudgetScreen(
+                state.copy(goals = listOf(Goal(1, "Goa trip", 30000.0, 12000.0, 1, java.time.LocalDate.now().plusMonths(4)), Goal(2, "Emergency fund", 100000.0, 100000.0, 2))),
+                onEdit = {}, rollover = true,
+            )
+        }
+    }
+    @Test fun budgetsEmpty() = shot("3b_budgets_empty") { WithMonth { BudgetScreen(state.copy(budgets = emptyMap()), onEdit = {}) } }
+    @Test fun homeHindi() = shot("1d_home_hindi") {
+        com.expensetracker.sms.ui.AppLang.code.value = "hi"
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { com.expensetracker.sms.ui.AppLang.code.value = "en" } }
+        WithMonth { HomeScreen(state, {}, {}, {}) }
+    }
     @Test fun settings() = shot("4_settings") { SettingsScreen({}, {}, {}, {}) }
     @Test fun onboarding() = shot("5_onboarding") { OnboardingScreen(false, {}, {}, {}) }
     @Test fun onboardingDenied() = shot("5b_onboarding_denied") { OnboardingScreen(true, {}, {}, {}) }

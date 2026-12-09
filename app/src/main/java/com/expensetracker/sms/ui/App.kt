@@ -433,12 +433,12 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     onSetType = vm::setAccountType,
                     onSetHidden = vm::setAccountHidden,
                     onSetBalance = vm::setManualBalance,
-                    cash = if (vm.cashWallet) vm.cashInHand(s.all) else null,
+                    cash = if (vm.cashWalletOn) vm.cashInHand(s.all) else null,
                     onSetCash = { vm.setCashInHand(it, s.all) },
                 )
                 Dest.Budget -> BudgetScreen(
                     s, onEdit = { budgetEdit = BudgetEdit.Of(it) },
-                    rollover = vm.rollover, onRollover = vm::setRollover,
+                    rollover = vm.rolloverOn, onRollover = vm::setRollover,
                     onSaveGoal = vm::saveGoal, onAddToGoal = vm::addToGoal, onDeleteGoal = vm::deleteGoal,
                 )
                 Dest.Settings -> if (showCategories) {
@@ -463,7 +463,7 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     dailyOn = vm.dailyOn,
                     dailyMinutes = vm.dailyMinutes,
                     onDailySummary = vm::setDailySummary,
-                    cashWallet = vm.cashWallet,
+                    cashWallet = vm.cashWalletOn,
                     onCashWallet = vm::setCashWallet,
                     hideInRecents = vm.hideInRecents,
                     onHideInRecents = { on -> vm.setHideInRecentsPref(on); ctx.findActivity()?.let { com.expensetracker.sms.MainActivity.applySecure(it) } },

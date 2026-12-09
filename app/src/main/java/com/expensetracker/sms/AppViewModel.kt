@@ -629,15 +629,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Applies from the month on screen onwards; earlier months keep their budget. */
     fun setBudget(category: String, amount: Double) { val m = state.month; io { db.setBudget(category, amount, m) } }
 
-    var rollover by mutableStateOf(prefs.getBoolean("budget_rollover", false))
+    var rolloverOn by mutableStateOf(prefs.getBoolean("budget_rollover", false))
         private set
-    fun setRollover(on: Boolean) { rollover = on; prefs.edit().putBoolean("budget_rollover", on).apply(); DataBus.bump() }
+    fun setRollover(on: Boolean) { rolloverOn = on; prefs.edit().putBoolean("budget_rollover", on).apply(); DataBus.bump() }
 
     // ---- Cash wallet
-    var cashWallet by mutableStateOf(prefs.getBoolean("cash_wallet", false).also { Spend.cashWallet = it })
+    var cashWalletOn by mutableStateOf(prefs.getBoolean("cash_wallet", false).also { Spend.cashWallet = it })
         private set
     fun setCashWallet(on: Boolean) {
-        cashWallet = on; Spend.cashWallet = on
+        cashWalletOn = on; Spend.cashWallet = on
         val ed = prefs.edit().putBoolean("cash_wallet", on)
         if (on && !prefs.contains("cash_since")) ed.putLong("cash_since", System.currentTimeMillis())
         ed.apply(); DataBus.bump()

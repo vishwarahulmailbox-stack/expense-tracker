@@ -258,7 +258,8 @@ object Categorizer {
 
     fun incomeCategory(merchant: String, body: String): String {
         val text = "$merchant $body"
-        if (cardPaidRx.containsMatchIn(text) || firstBrand(text) == Categories.SELF) return Categories.SELF
+        // A refund to your card is still a refund; only a bill payment is your own money moving.
+        if (!refundRx.containsMatchIn(text) && (cardPaidRx.containsMatchIn(text) || firstBrand(text) == Categories.SELF)) return Categories.SELF
         return when {
             salaryRx.containsMatchIn(text) -> "Salary"
             dividendRx.containsMatchIn(text) -> "Dividend"

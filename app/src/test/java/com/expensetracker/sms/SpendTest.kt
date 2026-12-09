@@ -30,6 +30,7 @@ class SpendTest {
     @Test fun cardBillPaymentCreditIsOwnTransfer() {
         assertEquals(Categories.SELF, Categorizer.incomeCategory("HDFC Bank", "PAYMENT OF Rs 15,000.00 RECEIVED TOWARDS YOUR CREDIT CARD ENDING 8422 ON 02-12-2026"))
         assertEquals(Categories.SELF, Categorizer.incomeCategory("ICICI", "Dear Customer, payment of INR 4,500 has been credited to your card ending 1234. Thank you"))
+        assertEquals(REFUND, Categorizer.incomeCategory("Amazon", "Refund of Rs 499.00 credited to your credit card ending 8422"))
         assertEquals("Salary", Categorizer.incomeCategory("Acme", "Rs 50,000 credited to A/c XX12 towards SALARY NOV"))
     }
 }

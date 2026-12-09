@@ -101,7 +101,7 @@ object Notifier {
 object BudgetAlerts {
     fun onNewDebit(ctx: Context, t: Txn) {
         val db = Db.get(ctx)
-        val budgets = db.budgets()
+        val budgets = db.budgets(YearMonth.now())
         if (budgets.isEmpty()) return
         val all = db.txnsInMonth(YearMonth.now())
         val month = all.filter { it.isDebit && !it.ignored }

@@ -46,6 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
@@ -89,6 +90,8 @@ fun SettingsScreen(
     onDailySummary: (Boolean, Int) -> Unit = { _, _ -> },
     onBackup: (android.net.Uri, String) -> Unit = { _, _ -> },
     onRestore: (android.net.Uri, String) -> Unit = { _, _ -> },
+    cashWallet: Boolean = false,
+    onCashWallet: (Boolean) -> Unit = {},
 ) {
     // Backup: password first, then where to save. Restore: pick the file, then its password.
     var backupPw by remember { mutableStateOf<String?>(null) }
@@ -159,6 +162,15 @@ fun SettingsScreen(
                 SettingsRow(
                     Icons.Rounded.DeleteForever, "Delete all data", "Remove all transactions, budgets and rules",
                     tint = MaterialTheme.colorScheme.error, onClick = { confirmClear = true },
+                )
+            }
+        }
+        item {
+            SettingsGroup("Tracking") {
+                SwitchRow(
+                    Icons.Rounded.Payments, "Track cash as a wallet",
+                    if (cashWallet) "ATM withdrawals go to cash in hand; cash you add by hand is the spending" else "ATM withdrawals count as spending",
+                    cashWallet, onCashWallet,
                 )
             }
         }
@@ -430,5 +442,21 @@ fun PrivacyDialog(onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun SwitchRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

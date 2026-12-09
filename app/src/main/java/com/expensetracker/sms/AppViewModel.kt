@@ -33,6 +33,9 @@ data class UiState(
     val accountFilter: String? = null,
     val busy: Boolean = false,
     val message: String? = null,
+    /** Unspent part of last month's total budget, added to this month's (when rollover is on). */
+    val carryOver: Double = 0.0,
+    val goals: List<Goal> = emptyList(),
 ) {
     val active: List<Txn> get() = txns.filter { !it.ignored }
     /** Spent after refunds. */
@@ -187,7 +190,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // One full read of the table, shared by the month view, accounts and insights.
                 val (start, end) = Db.monthRange(m)
                 val month = all.filter { it.timestamp in start until end }
-                listOf(month, db.budgets(), db.categories(), db.accounts(m, all), bills, all, recurring)
+                val budgets = db.budgets(m)
+                // Rollover: what was left of last month's total budget is added to this month's.
+                val carry = if (prefs.getBoolean("budget_rollover", false)) {
+                    val prevM = m.minusMonths(1)
+                    db.budgets(prevM)[Categories.TOTAL]?.let { pb ->
+                        val (ps, pe) = Db.monthRange(prevM)
+                        (pb - Spend.spent(all.filter { it.timestamp in ps until pe })).coerceAtLeast(0.0)
+                    } ?: 0.0
+                } else 0.0
+                listOf(month, budgets, db.categories(), db.accounts(m, all), bills, all, recurring, carry, db.goals())
             }
             @Suppress("UNCHECKED_CAST")
             Categories.set(data[2] as List<CategoryDef>)
@@ -200,6 +212,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     bills = data[4] as List<Bill>,
                     all = data[5] as List<Txn>,
                     recurring = data[6] as List<RecurringSuggestion>,
+                    carryOver = data[7] as Double,
+                    goals = data[8] as List<Goal>,
                 )
             }
         }
@@ -570,7 +584,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addManual(t: Txn) = io { db.insert(t) }
 
-    fun setBudget(category: String, amount: Double) = io { db.setBudget(category, amount) }
+    /** Applies from the month on screen onwards; earlier months keep their budget. */
+    fun setBudget(category: String, amount: Double) { val m = state.month; io { db.setBudget(category, amount, m) } }
+
+    var rollover by mutableStateOf(prefs.getBoolean("budget_rollover", false))
+        private set
+    fun setRollover(on: Boolean) { rollover = on; prefs.edit().putBoolean("budget_rollover", on).apply(); DataBus.bump() }
+
+    // ---- Cash wallet
+    var cashWallet by mutableStateOf(prefs.getBoolean("cash_wallet", false).also { Spend.cashWallet = it })
+        private set
+    fun setCashWallet(on: Boolean) {
+        cashWallet = on; Spend.cashWallet = on
+        val ed = prefs.edit().putBoolean("cash_wallet", on)
+        if (on && !prefs.contains("cash_since")) ed.putLong("cash_since", System.currentTimeMillis())
+        ed.apply(); DataBus.bump()
+    }
+    /** Cash in hand = opening amount + ATM withdrawals − cash spends, since tracking started. */
+    fun cashInHand(all: List<Txn>): Double {
+        val since = prefs.getLong("cash_since", Long.MAX_VALUE)
+        val opening = prefs.getFloat("cash_opening", 0f).toDouble()
+        val inn = all.filter { it.timestamp >= since && it.isDebit && !it.ignored && it.category == "ATM/Cash" }.sumOf { it.amount }
+        val out = all.filter { it.timestamp >= since && it.isDebit && !it.ignored && Spend.isCashSpend(it) }.sumOf { it.amount }
+        return opening + inn - out
+    }
+    fun setCashInHand(amount: Double, all: List<Txn>) {
+        val current = cashInHand(all) - prefs.getFloat("cash_opening", 0f)
+        prefs.edit().putFloat("cash_opening", (amount - current).toFloat()).apply(); DataBus.bump()
+    }
+
+    // ---- Saving goals and account balances
+    fun saveGoal(g: Goal) = io { db.saveGoal(g) }
+    fun deleteGoal(g: Goal) = io { db.deleteGoal(g.id) }
+    fun addToGoal(g: Goal, amount: Double) = io { db.saveGoal(g.copy(saved = (g.saved + amount).coerceAtLeast(0.0))) }
+    fun setManualBalance(key: String, amount: Double?) = io { db.setManualBalance(key, amount) }
 
     fun clearAll() {
         viewModelScope.launch {

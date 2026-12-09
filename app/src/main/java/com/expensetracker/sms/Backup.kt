@@ -28,7 +28,7 @@ object Backup {
     private val MAGIC = "ETBK".toByteArray()
     private const val VERSION: Byte = 1
     private const val ITERATIONS = 120_000
-    private val TABLES = listOf("txns", "budgets", "rules", "categories", "accounts", "bills", "ml_user", "ml_user_docs", "skipped")
+    private val TABLES = listOf("txns", "budgets", "budget_history", "goals", "rules", "categories", "accounts", "bills", "ml_user", "ml_user_docs", "skipped")
     private const val PREFS = "prefs"
 
     class WrongPassword : Exception("Wrong password, or the file is damaged")
@@ -132,6 +132,10 @@ object Backup {
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+        }
+        // Backups from before monthly budgets: their budgets apply to every month.
+        if (!tables.has("budget_history")) {
+            db.execSQL("INSERT OR IGNORE INTO budget_history(category, from_month, amount) SELECT category, '0000-01', amount FROM budgets")
         }
         restorePrefs(ctx, root.optJSONObject("prefs"))
         CategoryAI.reloadUser()

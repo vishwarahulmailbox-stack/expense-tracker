@@ -10,7 +10,15 @@ val Txn.isRefund: Boolean get() = !isDebit && !ignored && category == REFUND
  * recap, PDF and alerts all agree.
  */
 object Spend {
-    private fun counted(t: Txn) = !t.ignored && t.category != Categories.SELF
+    /**
+     * "Track cash as a wallet" (Settings): an ATM withdrawal is money moved to your pocket, not spent;
+     * what you then pay in cash (added by hand, account "Cash") is the spending.
+     */
+    @Volatile var cashWallet = false
+    const val CASH_BODY = "Added manually · paid in cash"
+    fun isCashSpend(t: Txn) = t.isDebit && t.smsKey == null && t.body == CASH_BODY
+
+    private fun counted(t: Txn) = !t.ignored && t.category != Categories.SELF && !(cashWallet && t.isDebit && t.category == "ATM/Cash")
 
     fun debits(txns: List<Txn>) = txns.filter { it.isDebit && counted(it) }
     fun refunds(txns: List<Txn>) = txns.filter { it.isRefund }

@@ -100,6 +100,8 @@ fun BillsScreen(
     onAcceptRecurring: (com.expensetracker.sms.RecurringSuggestion) -> Unit = {},
     onDismissRecurring: (com.expensetracker.sms.RecurringSuggestion) -> Unit = {},
     today: LocalDate = LocalDate.now(),
+    subscriptions: List<com.expensetracker.sms.RecurringSuggestion> = emptyList(),
+    onSubscriptions: () -> Unit = {},
 ) {
     var filter by rememberSaveable { mutableStateOf("upcoming") }
     var calendar by rememberSaveable { mutableStateOf(false) }
@@ -119,6 +121,7 @@ fun BillsScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { BillsSummary(monthBills, month, today) }
+        if (subscriptions.isNotEmpty()) item { SubscriptionsCard(subscriptions, onSubscriptions) }
         if (recurring.isNotEmpty()) {
             item { SectionHeader("Spotted in your payments") }
             items(recurring.take(3), key = { "r-" + it.key }) { r ->

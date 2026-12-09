@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.expensetracker.sms.Categories
+import com.expensetracker.sms.Goal
 import com.expensetracker.sms.UiState
 import com.expensetracker.sms.fmt
 import java.time.LocalDate
@@ -34,7 +35,15 @@ import java.time.YearMonth
 
 /** [onEdit] is called with a category (or Categories.TOTAL) to edit, or null to pick a new category. */
 @Composable
-fun BudgetScreen(s: UiState, onEdit: (String?) -> Unit) {
+fun BudgetScreen(
+    s: UiState,
+    onEdit: (String?) -> Unit,
+    rollover: Boolean = false,
+    onRollover: (Boolean) -> Unit = {},
+    onSaveGoal: (Goal) -> Unit = {},
+    onAddToGoal: (Goal, Double) -> Unit = { _, _ -> },
+    onDeleteGoal: (Goal) -> Unit = {},
+) {
     val spentBy = s.byCategory
     val budgeted = Categories.expense.filter { s.budgets.containsKey(it) }
         .sortedByDescending { (spentBy[it] ?: 0.0) / (s.budgets[it] ?: 1.0) }
@@ -45,6 +54,7 @@ fun BudgetScreen(s: UiState, onEdit: (String?) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { OverallBudgetCard(s) { onEdit(Categories.TOTAL) } }
+        if (s.budgets[Categories.TOTAL] != null) item { RolloverCard(rollover, s.carryOver, onRollover) }
 
         item {
             Column {
@@ -97,12 +107,13 @@ fun BudgetScreen(s: UiState, onEdit: (String?) -> Unit) {
                 }
             }
         }
+        item { GoalsSection(s.goals, onSaveGoal, onAddToGoal, onDeleteGoal) }
     }
 }
 
 @Composable
 private fun OverallBudgetCard(s: UiState, onEdit: () -> Unit) {
-    val limit = s.budgets[Categories.TOTAL]
+    val limit = s.budgets[Categories.TOTAL]?.plus(s.carryOver)
     AppCard(padding = PaddingValues(14.dp)) {
         if (limit == null) {
             Row(verticalAlignment = Alignment.CenterVertically) {

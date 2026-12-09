@@ -16,7 +16,7 @@ object DataBus {
     fun bump() = version.update { it + 1 }
 }
 
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db", null, 8) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db", null, 9) {
 
     companion object {
         @Volatile private var inst: Db? = null
@@ -57,6 +57,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
         upgradeToV6(db)
         upgradeToV7(db)
         upgradeToV8(db)
+        upgradeToV9(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -67,6 +68,16 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
         if (oldVersion < 6) upgradeToV6(db)
         if (oldVersion < 7) upgradeToV7(db)
         if (oldVersion < 8) upgradeToV8(db)
+        if (oldVersion < 9) upgradeToV9(db)
+    }
+
+    /** v9: budgets per month (history kept), saving goals, manual balance per account. */
+    private fun upgradeToV9(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS budget_history(category TEXT NOT NULL, from_month TEXT NOT NULL, amount REAL NOT NULL, PRIMARY KEY(category, from_month))")
+        // Budgets set before this version apply to every month, as they did.
+        db.execSQL("INSERT OR IGNORE INTO budget_history(category, from_month, amount) SELECT category, '0000-01', amount FROM budgets")
+        db.execSQL("CREATE TABLE IF NOT EXISTS goals(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, target REAL NOT NULL, saved REAL NOT NULL DEFAULT 0, created INTEGER NOT NULL, deadline TEXT)")
+        db.execSQL("ALTER TABLE accounts ADD COLUMN manual_balance REAL")
     }
 
     /** v7: your own tags on transactions. */
@@ -425,14 +436,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
         return n
     }
 
-    private data class AcctPrefs(val type: AcctType?, val hidden: Boolean)
+    private data class AcctPrefs(val type: AcctType?, val hidden: Boolean, val manual: Double?)
 
     private fun accountPrefs(): Map<String, AcctPrefs> =
-        readableDatabase.rawQuery("SELECT key, type, hidden FROM accounts", null).use { c ->
+        readableDatabase.rawQuery("SELECT key, type, hidden, manual_balance FROM accounts", null).use { c ->
             buildMap {
                 while (c.moveToNext()) {
                     val t = c.getString(1)?.let { n -> AcctType.entries.firstOrNull { it.name == n } }
-                    put(c.getString(0), AcctPrefs(t, c.getInt(2) == 1))
+                    put(c.getString(0), AcctPrefs(t, c.getInt(2) == 1, if (c.isNull(3)) null else c.getDouble(3)))
                 }
             }
         }
@@ -470,6 +481,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
                 lastTs = latest.timestamp,
                 hidden = pref?.hidden == true,
                 typeSet = pref?.type != null,
+                manualBalance = pref?.manual,
             )
         }.sortedWith(compareBy<Account>({ it.type.ordinal }, { -it.lastTs }))
     }
@@ -557,6 +569,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
     fun clearAll() {
         writableDatabase.delete("txns", null, null)
         writableDatabase.delete("budgets", null, null)
+        writableDatabase.delete("budget_history", null, null)
+        writableDatabase.delete("goals", null, null)
         writableDatabase.delete("rules", null, null)
         writableDatabase.delete("accounts", null, null)
         writableDatabase.delete("skipped", null, null)
@@ -565,19 +579,54 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
         writableDatabase.delete("ml_user_docs", null, null)
     }
 
-    fun budgets(): Map<String, Double> =
-        readableDatabase.rawQuery("SELECT category, amount FROM budgets", null).use { c ->
-            buildMap { while (c.moveToNext()) put(c.getString(0), c.getDouble(1)) }
+    /**
+     * Budgets in force for [ym]: for each category the latest amount set in or before that month.
+     * Changing a budget in December leaves November's history alone. 0 = no budget from then on.
+     */
+    fun budgets(ym: YearMonth = YearMonth.now()): Map<String, Double> {
+        val key = ym.toString()
+        val out = HashMap<String, Double>()
+        readableDatabase.rawQuery(
+            "SELECT category, amount FROM budget_history WHERE from_month<=? ORDER BY from_month",
+            arrayOf(key),
+        ).use { c -> while (c.moveToNext()) out[c.getString(0)] = c.getDouble(1) }
+        return out.filterValues { it > 0.0 }
+    }
+
+    /** Set (or with 0 remove) a budget from [from] onwards. */
+    fun setBudget(category: String, amount: Double, from: YearMonth = YearMonth.now()) {
+        val cv = ContentValues().apply {
+            put("category", category); put("from_month", from.toString()); put("amount", amount.coerceAtLeast(0.0))
+        }
+        writableDatabase.insertWithOnConflict("budget_history", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    // ------------------------------------------------------------ saving goals
+
+    fun goals(): List<Goal> =
+        readableDatabase.rawQuery("SELECT id, name, target, saved, created, deadline FROM goals ORDER BY created", null).use { c ->
+            buildList {
+                while (c.moveToNext()) add(
+                    Goal(c.getLong(0), c.getString(1), c.getDouble(2), c.getDouble(3), c.getLong(4), c.getString(5)?.let { java.time.LocalDate.parse(it) }),
+                )
+            }
         }
 
-    fun setBudget(category: String, amount: Double) {
-        if (amount <= 0.0) {
-            writableDatabase.delete("budgets", "category=?", arrayOf(category))
-        } else {
-            val cv = ContentValues().apply { put("category", category); put("amount", amount) }
-            writableDatabase.insertWithOnConflict("budgets", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    fun saveGoal(g: Goal): Long {
+        val cv = ContentValues().apply {
+            put("name", g.name); put("target", g.target); put("saved", g.saved)
+            put("created", if (g.created == 0L) System.currentTimeMillis() else g.created)
+            put("deadline", g.deadline?.toString())
         }
+        return if (g.id == 0L) writableDatabase.insert("goals", null, cv)
+        else { writableDatabase.update("goals", cv, "id=?", arrayOf(g.id.toString())); g.id }
     }
+
+    fun deleteGoal(id: Long) { writableDatabase.delete("goals", "id=?", arrayOf(id.toString())) }
+
+    /** Your own balance / amount owed for an account (null = use the SMS balance). */
+    fun setManualBalance(key: String, amount: Double?) =
+        upsertAccount(key, ContentValues().apply { if (amount == null) putNull("manual_balance") else put("manual_balance", amount) })
 
     fun rulesSnapshot(): Map<String, String> = allRules()
 

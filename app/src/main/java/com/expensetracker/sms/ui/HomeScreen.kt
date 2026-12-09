@@ -144,7 +144,7 @@ fun RowDivider() = HorizontalDivider(Modifier.padding(start = 64.dp), color = Ma
 
 @Composable
 private fun HeroCard(s: UiState, onOpenBudgets: () -> Unit) {
-    val limit = s.budgets[Categories.TOTAL]
+    val limit = s.budgets[Categories.TOTAL]?.plus(s.carryOver)
     val monthName = s.month.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)
     val elapsed = if (s.month == YearMonth.now()) LocalDate.now().dayOfMonth else s.month.lengthOfMonth()
     val daysLeft = if (s.month == YearMonth.now()) s.month.lengthOfMonth() - LocalDate.now().dayOfMonth + 1 else 0

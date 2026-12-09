@@ -59,7 +59,21 @@ data class Account(
     val hidden: Boolean = false,
     /** Type chosen by you instead of guessed from SMS. */
     val typeSet: Boolean = false,
+    /** Balance you typed (bank) or amount owed (card / loan); overrides the SMS balance. */
+    val manualBalance: Double? = null,
 )
+
+/** A saving goal: money you put aside by hand towards a target. */
+data class Goal(
+    val id: Long = 0,
+    val name: String,
+    val target: Double,
+    val saved: Double = 0.0,
+    val created: Long = 0,
+    val deadline: java.time.LocalDate? = null,
+) {
+    val progress: Double get() = if (target <= 0) 0.0 else (saved / target).coerceIn(0.0, 1.0)
+}
 
 enum class CatType { EXPENSE, INCOME, NEUTRAL }
 

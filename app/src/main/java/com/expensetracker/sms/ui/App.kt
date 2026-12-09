@@ -158,6 +158,7 @@ enum class Dest(val label: String, val icon: ImageVector, val selected: ImageVec
 /** Pages opened on top of a tab (Back closes the top one). */
 sealed interface Sub {
     data object Trends : Sub
+    data object Subscriptions : Sub
     data object Search : Sub
     data class Recap(val month: java.time.YearMonth) : Sub
     data class CategoryDetail(val category: String) : Sub
@@ -236,6 +237,7 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
         if (!b.paid) pay(b)
     }
     val s = vm.state
+    val subs = remember(s.all) { com.expensetracker.sms.Insights.detectRecurring(s.all, java.time.LocalDate.now()) }
     val share: (Uri?, String, String) -> Unit = { uri, mime, title ->
         if (uri != null) {
             val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -281,6 +283,7 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     Text(
                         when {
                             sub is Sub.Trends -> "Trends"
+                            sub is Sub.Subscriptions -> "Subscriptions"
                             sub is Sub.Search -> "Search"
                             sub is Sub.Recap -> "${monthName(sub.month)} recap"
                             sub is Sub.CategoryDetail -> sub.category
@@ -360,6 +363,7 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
           CompositionLocalProvider(LocalRecurringKeys provides recurringKeys) {
             if (sub != null) when (sub) {
                 Sub.Trends -> TrendsScreen(s, vm::setAccountFilter, onReview = { open(Sub.Recap(it)) }, onCategory = { open(Sub.CategoryDetail(it)) })
+                Sub.Subscriptions -> SubscriptionsScreen(subs, s.all, openTxn)
                 Sub.Search -> SearchScreen(searchQuery, { searchQuery = it; vm.search(it) }, vm.searchResults, openTxn)
                 is Sub.Recap -> RecapScreen(s, sub.month, openTxn, onCategory = { open(Sub.CategoryDetail(it)) })
                 is Sub.CategoryDetail -> CategoryDetailScreen(s, sub.category, openTxn, onSetBudget = { budgetEdit = BudgetEdit.Of(it) })
@@ -402,6 +406,8 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     recurring = s.recurring,
                     onAcceptRecurring = vm::acceptRecurring,
                     onDismissRecurring = vm::dismissRecurring,
+                    subscriptions = subs,
+                    onSubscriptions = { open(Sub.Subscriptions) },
                 )
                 Dest.Accounts -> AccountsScreen(
                     s,
@@ -411,8 +417,15 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     onRename = vm::renameAccount,
                     onSetType = vm::setAccountType,
                     onSetHidden = vm::setAccountHidden,
+                    onSetBalance = vm::setManualBalance,
+                    cash = if (vm.cashWallet) vm.cashInHand(s.all) else null,
+                    onSetCash = { vm.setCashInHand(it, s.all) },
                 )
-                Dest.Budget -> BudgetScreen(s, onEdit = { budgetEdit = BudgetEdit.Of(it) })
+                Dest.Budget -> BudgetScreen(
+                    s, onEdit = { budgetEdit = BudgetEdit.Of(it) },
+                    rollover = vm.rollover, onRollover = vm::setRollover,
+                    onSaveGoal = vm::saveGoal, onAddToGoal = vm::addToGoal, onDeleteGoal = vm::deleteGoal,
+                )
                 Dest.Settings -> if (showCategories) {
                     CategoriesScreen(onSave = vm::saveCategory, onDelete = vm::deleteCategory)
                 } else if (showSkipped) {
@@ -435,6 +448,8 @@ private fun MainScaffold(vm: AppViewModel, onPrivacy: () -> Unit, launch: Launch
                     dailyOn = vm.dailyOn,
                     dailyMinutes = vm.dailyMinutes,
                     onDailySummary = vm::setDailySummary,
+                    cashWallet = vm.cashWallet,
+                    onCashWallet = vm::setCashWallet,
                     onBackup = { uri, pw -> reveal { vm.backup(uri, pw) } },
                     onRestore = { uri, pw -> vm.restore(uri, pw) },
                 )

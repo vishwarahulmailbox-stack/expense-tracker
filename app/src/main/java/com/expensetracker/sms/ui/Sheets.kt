@@ -382,6 +382,7 @@ fun AddTxnContent(onSave: (Txn) -> Unit, onCreateCategory: (CategoryDef) -> Unit
     var category by remember { mutableStateOf("Food") }
     var date by remember { mutableStateOf(LocalDate.now()) }
     var pickDate by remember { mutableStateOf(false) }
+    var cash by remember { mutableStateOf(true) }
     val value = amount.replace(",", "").toDoubleOrNull()
 
     Column(
@@ -446,6 +447,15 @@ fun AddTxnContent(onSave: (Txn) -> Unit, onCreateCategory: (CategoryDef) -> Unit
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth(),
         )
+        if (isDebit) {
+            Row(Modifier.fillMaxWidth().clickable { cash = !cash }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Paid in cash", style = MaterialTheme.typography.bodyLarge)
+                    Text("Comes out of your cash in hand", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = cash, onCheckedChange = { cash = it })
+            }
+        }
         Spacer(Modifier.height(20.dp))
         Button(
             enabled = value != null && value > 0,
@@ -461,7 +471,7 @@ fun AddTxnContent(onSave: (Txn) -> Unit, onCreateCategory: (CategoryDef) -> Unit
                         account = null,
                         category = category,
                         timestamp = ts,
-                        body = "Added manually",
+                        body = if (isDebit && cash) com.expensetracker.sms.Spend.CASH_BODY else "Added manually",
                         note = note.trim(),
                     )
                 )

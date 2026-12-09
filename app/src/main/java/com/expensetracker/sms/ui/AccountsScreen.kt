@@ -91,10 +91,13 @@ fun AccountsScreen(
     onRename: (String, String?) -> Unit,
     onSetType: (String, AcctType?) -> Unit = { _, _ -> },
     onSetHidden: (String, Boolean) -> Unit = { _, _ -> },
+    onSetBalance: (String, Double?) -> Unit = { _, _ -> },
+    cash: Double? = null,
+    onSetCash: (Double) -> Unit = {},
 ) {
     val selected = s.accounts.firstOrNull { it.key == selectedKey }
     if (selected != null) {
-        AccountDetail(selected, s.txns.filter { it.accountKey == selected.key }, onTxn, onRename, onSetType, onSetHidden)
+        AccountDetail(selected, s.txns.filter { it.accountKey == selected.key }, onTxn, onRename, onSetType, onSetHidden, onSetBalance)
         return
     }
     if (s.accounts.isEmpty()) {
@@ -120,6 +123,8 @@ fun AccountsScreen(
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item { NetWorthCard(s.accounts, cash) }
+        if (cash != null) item { CashCard(cash, onSetCash) }
         item { AccountsSummary(shown.filter { it.type != AcctType.LOAN }) }
         listOf("Bank accounts" to banks, "Credit cards" to cards, "Debit cards & wallets" to others).forEach { (title, list) ->
             if (list.isNotEmpty()) {
@@ -298,8 +303,11 @@ private fun AccountDetail(
     onRename: (String, String?) -> Unit,
     onSetType: (String, AcctType?) -> Unit,
     onSetHidden: (String, Boolean) -> Unit,
+    onSetBalance: (String, Double?) -> Unit,
 ) {
     var renaming by remember { mutableStateOf(false) }
+    var settingBalance by remember { mutableStateOf(false) }
+    val owes = a.type == AcctType.CREDIT_CARD || a.type == AcctType.LOAN
     var choosingType by remember { mutableStateOf(false) }
     val byCat = txns.filter { it.isDebit && !it.ignored }.groupBy { it.category }
         .mapValues { e -> e.value.sumOf { it.amount } }.entries.sortedByDescending { it.value }
@@ -328,6 +336,22 @@ private fun AccountDetail(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    Modifier.fillMaxWidth().clickable { settingBalance = true }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Edit, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (owes) "Amount owed: ${a.manualBalance?.let { fmt(it) } ?: "not set"}"
+                            else "Balance: ${a.manualBalance?.let { fmt(it) + " (yours)" } ?: a.balance?.let { fmt(it) + " (from SMS)" } ?: "not known"}",
+                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text("Used for net worth · tap to change", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
@@ -402,6 +426,14 @@ private fun AccountDetail(
         }
     }
 
+    if (settingBalance) {
+        AmountDialog(
+            if (owes) "Amount owed" else "Balance",
+            if (owes) "What you owe on this right now. Leave empty to clear." else "Your balance right now. Clears when you leave it empty; the SMS balance is used then.",
+            initial = a.manualBalance,
+            onDismiss = { settingBalance = false },
+        ) { onSetBalance(a.key, it); settingBalance = false }
+    }
     if (renaming) {
         var text by remember { mutableStateOf(a.nickname ?: "") }
         AlertDialog(

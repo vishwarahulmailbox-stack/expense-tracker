@@ -32,12 +32,13 @@ data class UiState(
     val message: String? = null,
 ) {
     val active: List<Txn> get() = txns.filter { !it.ignored }
-    val spent: Double get() = active.filter { it.isDebit }.sumOf { it.amount }
-    val income: Double get() = active.filter { !it.isDebit }.sumOf { it.amount }
-    val byCategory: Map<String, Double>
-        get() = active.filter { it.isDebit }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }
-    val incomeByCategory: Map<String, Double>
-        get() = active.filter { !it.isDebit }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }
+    /** Spent after refunds. */
+    val spent: Double get() = Spend.spent(txns)
+    val refunded: Double get() = Spend.refunds(txns).sumOf { it.amount }
+    /** Income without refunds or own transfers. */
+    val income: Double get() = Spend.income(txns)
+    val byCategory: Map<String, Double> get() = Spend.byCategory(txns, all.ifEmpty { txns })
+    val incomeByCategory: Map<String, Double> get() = Spend.incomeByCategory(txns)
     val selfTransfers: List<Txn> get() = txns.filter { it.category == Categories.SELF }
 }
 
@@ -118,6 +119,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val n = withContext(Dispatchers.IO) { runCatching { CategoryAI.sortOthers(app, reparse = true) }.getOrDefault(0) }
                 prefs.edit().putBoolean("ai_sms_v1", true).apply()
                 if (n > 0) state = state.copy(message = "AI sorted $n more transactions from Others")
+                DataBus.bump()
+            }
+        }
+        // v11: card-bill payment credits were counted as income.
+        if (!prefs.getBoolean("card_credit_v1", false)) {
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) { runCatching { db.fixCardPaymentCredits() } }
+                prefs.edit().putBoolean("card_credit_v1", true).apply()
                 DataBus.bump()
             }
         }

@@ -103,10 +103,11 @@ object BudgetAlerts {
         val db = Db.get(ctx)
         val budgets = db.budgets()
         if (budgets.isEmpty()) return
-        val month = db.txnsInMonth(YearMonth.now()).filter { it.isDebit && !it.ignored }
+        val all = db.txnsInMonth(YearMonth.now())
+        val month = all.filter { it.isDebit && !it.ignored }
 
         budgets[Categories.TOTAL]?.let { limit ->
-            val now = month.sumOf { it.amount }
+            val now = Spend.spent(all)
             check(ctx, 1, "Monthly budget", now - t.amount, now, limit)
         }
         budgets[t.category]?.let { limit ->

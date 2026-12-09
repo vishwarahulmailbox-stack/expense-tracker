@@ -288,10 +288,10 @@ fun CategoriesTab(
     othersCount: Int,
 ) {
     val active = txns.filter { !it.ignored && it.category != Categories.SELF }
-    val spend = active.filter { it.isDebit }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }
-        .entries.sortedByDescending { it.value }
+    // Refunds come off the category they refund; they are not income.
+    val spend = com.expensetracker.sms.Spend.byCategory(txns, s.all.ifEmpty { txns }).entries.sortedByDescending { it.value }
     val counts = active.groupingBy { it.category }.eachCount()
-    val income = active.filter { !it.isDebit }.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }
+    val income = com.expensetracker.sms.Spend.incomeByCategory(txns)
         .entries.sortedByDescending { it.value }
     val total = spend.sumOf { it.value }.coerceAtLeast(1.0)
     val hidden = LocalIncomeHidden.current

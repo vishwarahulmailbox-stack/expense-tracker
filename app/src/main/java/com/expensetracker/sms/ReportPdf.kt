@@ -46,12 +46,14 @@ object ReportPdf {
 
         val counted = txns.filter { !it.ignored && it.category != Categories.SELF }
         val debits = counted.filter { it.isDebit }
-        val spent = debits.sumOf { it.amount }
-        val income = counted.filter { !it.isDebit }.sumOf { it.amount }
+        val spent = Spend.spent(txns)
+        val refunded = Spend.refunds(txns).sumOf { it.amount }
+        val income = Spend.income(txns)
 
         c.drawText("Summary", M, y, h2); y += 18
         listOfNotNull(
-            "Total spent" to fmt(spent),
+            "Total spent (after refunds)" to fmt(spent),
+            ("Refunds & cashback" to fmt(refunded)).takeIf { refunded > 0 },
             ("Income" to fmt(income)).takeIf { includeIncome },
             ("Net" to fmt(income - spent)).takeIf { includeIncome },
             budget?.let { "Budget" to "${fmt(it)} (${Math.round(spent / it * 100)}% used)" },

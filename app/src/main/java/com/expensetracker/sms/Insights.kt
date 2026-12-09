@@ -52,7 +52,7 @@ object Insights {
         val by = txns.filter(::counted).groupBy(::ym)
         return months.map { m ->
             val list = by[m].orEmpty()
-            MonthTotal(m, list.filter { it.isDebit }.sumOf { it.amount }, list.filter { !it.isDebit }.sumOf { it.amount })
+            MonthTotal(m, Spend.spent(list), Spend.income(list))
         }
     }
 
@@ -168,18 +168,17 @@ object Insights {
     fun recap(txns: List<Txn>, month: YearMonth, budget: Double?): MonthRecap {
         val inMonth = txns.filter { counted(it) && ym(it) == month }
         val debits = inMonth.filter { it.isDebit }
-        val prev = txns.filter { counted(it) && it.isDebit && ym(it) == month.minusMonths(1) }.sumOf { it.amount }
-        val spent = debits.sumOf { it.amount }
+        val prev = Spend.spent(txns.filter { ym(it) == month.minusMonths(1) })
+        val spent = Spend.spent(inMonth)
         val days = if (month == YearMonth.now()) LocalDate.now().dayOfMonth else month.lengthOfMonth()
         val spendDays = debits.map { toLocalDate(it.timestamp).dayOfMonth }.toSet().size
         return MonthRecap(
             month = month,
             spent = spent,
             prevSpent = prev,
-            income = inMonth.filter { !it.isDebit }.sumOf { it.amount },
+            income = Spend.income(inMonth),
             count = debits.size,
-            topCategories = debits.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }
-                .entries.sortedByDescending { it.value }.take(3).map { it.key to it.value },
+            topCategories = Spend.byCategory(inMonth, txns).entries.sortedByDescending { it.value }.take(3).map { it.key to it.value },
             biggest = debits.maxByOrNull { it.amount },
             topMerchant = merchants(debits).maxByOrNull { it.count },
             dailyAvg = if (days > 0) spent / days else 0.0,

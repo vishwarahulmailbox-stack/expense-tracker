@@ -250,8 +250,15 @@ object Categorizer {
         return Categories.OTHERS
     }
 
+    /** "Payment of Rs 5,000 received towards your credit card" — your own money moving, not income. */
+    private val cardPaidRx = Regex(
+        """(payment|amount|rs\.?|inr)[^.]{0,60}\b(received|credited|has been credited)\b[^.]{0,50}\b(credit card|card (ending|no|number|xx)|your card)\b|\breceived towards your (credit )?card\b|\bthank you for (your|the) (credit card )?payment\b""",
+        IC,
+    )
+
     fun incomeCategory(merchant: String, body: String): String {
         val text = "$merchant $body"
+        if (cardPaidRx.containsMatchIn(text) || firstBrand(text) == Categories.SELF) return Categories.SELF
         return when {
             salaryRx.containsMatchIn(text) -> "Salary"
             dividendRx.containsMatchIn(text) -> "Dividend"

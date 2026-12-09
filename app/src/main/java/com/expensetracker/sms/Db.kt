@@ -614,6 +614,21 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "expenses.db"
         }
     }
 
+    /** One-time: card-bill payment credits that were counted as income become own transfers. */
+    fun fixCardPaymentCredits(): Int {
+        var n = 0
+        readableDatabase.rawQuery(
+            "SELECT id, merchant, body FROM txns WHERE is_debit=0 AND category<>? AND ai_reviewed=0 AND sms_key IS NOT NULL",
+            arrayOf(Categories.SELF),
+        ).use { c -> buildList { while (c.moveToNext()) add(Triple(c.getLong(0), c.getString(1), c.getString(2))) } }
+            .forEach { (id, m, body) ->
+                if (Categorizer.incomeCategory(m, body) == Categories.SELF) {
+                    n += writableDatabase.update("txns", ContentValues().apply { put("category", Categories.SELF); put("ignored", 1) }, "id=?", arrayOf(id.toString()))
+                }
+            }
+        return n
+    }
+
     /** Re-apply every saved rule to name variants (one-time after the matching got smarter). */
     fun reapplyRules() {
         val rules = allRules()

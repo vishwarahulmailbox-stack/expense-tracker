@@ -163,6 +163,9 @@ private fun HeroCard(s: UiState, onOpenBudgets: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("Spent in $monthName", color = dim, style = MaterialTheme.typography.labelMedium)
                 Text(fmt(s.spent), color = white, style = MoneyStyle, fontSize = 32.sp, maxLines = 1)
+                if (s.refunded > 0) {
+                    Text("after ${fmt(s.refunded)} refunds", color = dim, style = MaterialTheme.typography.labelSmall)
+                }
             }
             if (limit != null) {
                 Column(horizontalAlignment = Alignment.End) {

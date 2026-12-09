@@ -37,7 +37,7 @@ object Hindi {
         // Tabs and titles
         "Home" to "होम", "Transactions" to "लेन-देन", "Bills" to "बिल", "Accounts" to "खाते", "Budgets" to "बजट",
         "Settings" to "सेटिंग्स", "Trends" to "ट्रेंड", "Search" to "खोजें", "Subscriptions" to "सब्सक्रिप्शन", "Merchant" to "दुकान",
-        "Recap" to "सारांश", "Categories" to "कैटेगरी", "Merchants" to "दुकानें", "Overview" to "ओवरव्यू",
+        "Recap" to "सारांश", "Categories" to "कैटेगरी", "Merchants" to "दुकानें", "Overview" to "ओवरव्यू", "Payments" to "भुगतान",
         // Home
         "This month" to "इस महीने", "You spent" to "आपने खर्च किए", "Spent" to "खर्च", "Budget" to "बजट", "Income" to "आमदनी",
         "Money in" to "आया पैसा", "Money out" to "गया पैसा", "Daily spending" to "रोज़ का खर्च", "Daily average" to "रोज़ का औसत",
@@ -108,7 +108,12 @@ object Hindi {
 }
 
 @Composable
-fun tr(s: String): String = if (AppLang.code.value == "hi") Hindi.words[s] ?: s else s
+fun tr(s: String): String {
+    if (AppLang.code.value != "hi") return s
+    Hindi.words[s]?.let { return it }
+    if (s.startsWith("Spent in ")) return s.removePrefix("Spent in ") + " में खर्च"
+    return s
+}
 
 /** Same as Material's Text, but fixed labels follow the chosen language. */
 @Composable
